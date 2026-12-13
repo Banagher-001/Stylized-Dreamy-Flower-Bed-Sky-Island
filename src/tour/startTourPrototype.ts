@@ -31,6 +31,7 @@ import { createExperimentReader } from './createExperimentReader';
 import { createProjectViewer } from './createProjectViewer';
 import { chapterLabels, createTourPresentation } from './presentation';
 import { createReadingLayout } from './createReadingLayout';
+import { createCardReadingSnap } from './cardReadingSnap';
 import type { ReadingCapacity, ReadingPosition } from './createReadingLayout';
 import { createAutoGuide } from './autoGuide';
 import type { GuideSnapshot, GuideStop } from './autoGuide';
@@ -152,6 +153,8 @@ let targetH = 0;
 let displayH = 0;
 let lastAspect = window.innerWidth / window.innerHeight;
 let lastScrollAt = 0;
+const cardSnap = createCardReadingSnap();
+let snapFrom: number | undefined;
 let cameraTimestamp: number | null = null;
 let loopRequested = true;
 let disposed = false;
@@ -206,6 +209,7 @@ function syncAnimation(state: AnimationState) {
 }
 const animation = createAnimationController(syncAnimation, fixedTime ?? waterConfig.initialTime, fixedTime !== undefined, { retainReducedPause: true });
 function beginOverlay(owner: 'media' | 'project' | 'about') {
+  cardSnap.reset();
   guide?.stop('作品已打开，关闭后可从当前位置继续导览。');
   if (!overlayOwner) { mediaProgress = displayH;overlayPosition = readingLayout?.capture(); }
   targetH = displayH;overlayOwner = owner;
@@ -322,7 +326,10 @@ function update(timestamp: number) {
   const now = performance.now();
   if (!projectOpen() && cameraMoving()) {
     const elapsed = cameraTimestamp === null ? 1 / 60 : Math.max(0, Math.min(0.05, (timestamp - cameraTimestamp) / 1000));
-    if (animation.state.reducedMotion || now - lastScrollAt >= 140) displayH = targetH;
+    if (snapFrom !== undefined && !animation.state.reducedMotion) {
+      const t = Math.min(1, (now - lastScrollAt) / 160);
+      displayH = targetH + (snapFrom - targetH) * (1 - t) ** 3;
+    } else if (animation.state.reducedMotion || now - lastScrollAt >= 140) displayH = targetH;
     else displayH += (targetH - displayH) * (1 - Math.exp(-elapsed / 0.012));
     if (Math.abs(targetH - displayH) < 0.0000001) displayH = targetH;
   }
@@ -362,11 +369,18 @@ function readScroll() {
   if (failed) return;
   const range = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   scrollRange = range;
-  const next = Math.min(tourTotalH, Math.max(0, window.scrollY / range * tourTotalH));
+  const pixelH = tourTotalH / range;
+  let next = Math.min(tourTotalH, Math.max(0, window.scrollY * pixelH));
   if (guide?.active && guideWrittenY !== undefined && Math.abs(scrollY - guideWrittenY) > 1.5) guide.stop('已交还手动浏览，可从当前位置继续导览。');
   if (!guide?.active) guide?.refresh();
+  const stop = guide?.active ? undefined : cardSnap.destination(targetH, next, pixelH);
+  if (stop !== undefined && Math.abs(next - stop) > pixelH / 2) {
+    window.scrollTo({ top: stop / pixelH, behavior: 'instant' });
+    next = window.scrollY * pixelH;
+  }
   if (navigationH !== undefined && Math.abs(next - navigationH) >= .003) navigationH = undefined;
   if (Math.abs(next - targetH) < 0.0000001) return;
+  snapFrom = stop === undefined ? undefined : displayH;
   targetH = next;
   lastScrollAt = performance.now();
   if (animation.state.reducedMotion) { displayH = targetH;applyCamera(); }
@@ -383,11 +397,15 @@ function resizeLayout() {
   const footerHeight = footer.getBoundingClientRect().height;
   app!.style.setProperty('--tour-footer-height', `${footerHeight}px`);
   const h = viewportProbe.getBoundingClientRect().height || window.innerHeight;
-  if (routeWidth !== innerWidth || routeHeight !== h || routeFooter !== footerHeight) guide?.stop('窗口布局已改变，可在布局稳定后继续导览。');
+  const changed = routeWidth !== innerWidth || routeHeight !== h || routeFooter !== footerHeight;
+  if (changed) {
+    cardSnap.reset();
+    guide?.stop('窗口布局已改变，可在布局稳定后继续导览。');
+  }
   spacer.style.height = `${tourTotalH * h + window.innerHeight}px`;
   const range = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
   scrollRange = range;
-  if (routeWidth !== innerWidth || routeHeight !== h || routeFooter !== footerHeight) window.scrollTo({ top: preserved / tourTotalH * range, behavior: 'instant' });
+  if (changed) window.scrollTo({ top: preserved / tourTotalH * range, behavior: 'instant' });
   routeWidth = innerWidth;routeHeight = h;routeFooter = footerHeight;
   targetH = preserved;
   displayH = preserved;
@@ -427,6 +445,7 @@ function restoreReadingH(h: number, y?: number) {
   if (!failed) { applyCamera();syncLoop();if (!animation.state.hidden && !offscreen()) view?.renderOnce(); }
 }
 function flowReaders(enabled: boolean, measuring = false) {
+  if (!measuring) cardSnap.reset();
   reader.setFlow(enabled, measuring);filmReader.setFlow(enabled, measuring);experimentReader.setFlow(enabled, measuring);
 }
 function measureReadingCapacity(): ReadingCapacity {
@@ -608,6 +627,7 @@ const guideImageReady = (event: Event) => {
 main.addEventListener('load', guideImageReady, { capture: true, signal: listenerController.signal });
 main.addEventListener('error', guideImageReady, { capture: true, signal: listenerController.signal });
 guideButton.addEventListener('click', () => {
+  cardSnap.reset();
   // A first-ever start at an already held station may not write any scroll yet.
   // Anchor ownership now so scrollbar/accessibility scroll is still detectable.
   if (!guide?.active) guideWrittenY = scrollY;
@@ -615,12 +635,18 @@ guideButton.addEventListener('click', () => {
 }, eventOptions);
 const guideSettings = '#tour-guide,#tour-motion,[data-mode],[data-project-mode],.tour-project-motion';
 const inputElement = (event: Event) => event.target instanceof Element ? event.target : undefined;
-window.addEventListener('wheel', () => guide?.stop('已交还手动滚动，可从当前位置继续导览。'), { passive: true, capture: true, signal: listenerController.signal });
+window.addEventListener('wheel', event => {
+  guide?.stop('已交还手动滚动，可从当前位置继续导览。');
+  if (readingLayout?.stable || overlayOwner || failed || contextLost) return;
+  cardSnap.wheel(event);
+}, { passive: false, capture: true, signal: listenerController.signal });
 window.addEventListener('pointerdown', event => {
+  cardSnap.reset();
   const target = inputElement(event);if (!target || target.closest(guideSettings) || event.button !== 0) return;
   if (event.pointerType === 'touch' || target === document.documentElement || target.closest('article,nav,a,button,.tour-heading,canvas,.tour-brand')) guide?.stop('已交还手动浏览，可从当前位置继续导览。');
 }, { passive: true, capture: true, signal: listenerController.signal });
 window.addEventListener('keydown', event => {
+  cardSnap.reset();
   if (event.altKey || event.ctrlKey || event.metaKey) return;
   const target = inputElement(event);
   if (target?.closest('input,textarea,select,[contenteditable="true"],[role="tablist"],[role="slider"]')) return;
@@ -652,6 +678,7 @@ window.visualViewport?.addEventListener('resize', () => {
 }, { passive: true, signal: listenerController.signal });
 
 function navigate(h: number) {
+  cardSnap.reset();
   guide?.stop('已切换章节，可从新位置继续导览。');
   if (disposed || overlayOwner || !Number.isFinite(h)) return;
   if (readingLayout?.navigate(h)) return;
