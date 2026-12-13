@@ -1,5 +1,6 @@
 import signalImage from '../assets/signal-garden.webp';
 import formImage from '../assets/liquid-form.webp';
+import { portfolioSlices } from './portfolioSlices';
 
 export interface ExhibitionWork {
   id: string;
@@ -32,6 +33,7 @@ export const filmWorks: readonly ExhibitionWork[] = [
 ];
 
 export const filmSliceWorks: readonly [FilmSliceItem, ...FilmSliceItem[]] = [
+  ...portfolioSlices,
   { work: filmWorks[0]!, framedViews: true },
 ];
 
@@ -39,6 +41,7 @@ export const filmAvailability = {
   presentation: 'design-sample',
   realFilm: 'not-supplied',
   productionFrames: 'not-supplied',
+  portfolioImages: portfolioSlices.length,
   responsibilities: 'not-supplied',
   realProjectIndex: 'not-supplied',
 } as const;
