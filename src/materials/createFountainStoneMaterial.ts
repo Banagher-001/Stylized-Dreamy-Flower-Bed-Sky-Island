@@ -11,7 +11,7 @@ export function createFountainStoneMaterial(finishKind: 'rim' | 'damp' | 'shelf'
     ? { top: config.colors.shelfTop, side: config.colors.shelfSide, shade: config.colors.shelfShade }
     : { top: config.colors.stoneTop, side: config.colors.stoneSide, shade: config.colors.stoneShade });
   material.name = shelf ? 'courtyard-pool-shelf-stone' : wetDetail ? 'courtyard-pool-damp-stone' : 'courtyard-pool-stone';
-  material.customProgramCacheKey = () => `${material.name}-v3`;
+  material.customProgramCacheKey = () => `${material.name}-v4`;
   const baseCompile = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     baseCompile(shader, renderer);
@@ -56,6 +56,25 @@ export function createFountainStoneMaterial(finishKind: 'rim' | 'damp' | 'shelf'
       outgoingLight = mix(outgoingLight, mix(outgoingLight * .73, uPoolStoneWet, .22), wet * .72);
       ${wetDetail ? dampBand : ''}
       ${shelf ? shelfDamp : ''}
+      // Cool recess under the coping and chipped, dappled shade over the sun-facing stones.
+      vec2 bank = vec2(dot(poolDelta, vec2(.96, -.28)), dot(poolDelta, vec2(.28, .96)));
+      float grit = artNoise(poolP * 33. + vec2(7.2, 3.3));
+      float cluster = artNoise(poolP * 5.8 + vec2(.7, 4.4));
+      float broken = .38 * (wetNoise - .5) + .54 * (cluster - .5) + .25 * (grit - .5);
+      float east = length((bank - vec2(2.48, -.87)) / vec2(.85, 1.30));
+      float front = length((bank - vec2(.29, 2.67)) / vec2(.70, .32));
+      float canopy = 1. - smoothstep(.94, 1.03, min(east, front) + broken);
+      float gaps = smoothstep(.57, .77, cluster * .61 + grit * .39);
+      canopy *= 1. - gaps * smoothstep(.56, .92, min(east, front));
+      float underLip = (1. - smoothstep(.419, .468, poolY)) * innerFace;
+      float seam = 1. - smoothstep(.006, .018, abs(poolY - .439 + (wetNoise - .5) * .009));
+      vec3 slate = uPoolStoneWet * (.76 + .23 * wetNoise);
+      outgoingLight = mix(outgoingLight, slate, (1. - pedestal) * max(.92 * canopy, max(.78 * underLip, seam * .91)));
+      // The particle shell doesn't cast into the opaque depth atlas. Project its
+      // soft footprint onto the top stone, leaving a warm sliver on the east side.
+      vec2 underOrb = poolDelta - vec2(-.32, .045);
+      float capShade = 1. - smoothstep(.345, .391, length(underOrb * vec2(.86, 1.)) + .046 * (grit - .5));
+      outgoingLight = mix(outgoingLight, slate, capShade * pedestal * (1. - side) * .99);
       float contact = (1.0 - smoothstep(.005, .062 + .012 * wetNoise, poolY)) * side;
       outgoingLight *= mix(vec3(1.0), vec3(.76, .82, .68), contact);
       float capStep = (1.0 - smoothstep(.004, .018, abs(poolY - .44))) * side;

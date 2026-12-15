@@ -1,4 +1,5 @@
 import { Vector3 } from 'three';
+import { createCanopyField } from '../materials/createCanopyField';
 import { environmentConfig as config, resolveEnvironmentOptions } from '../config/environment';
 import type { EnvironmentOptions } from '../config/environment';
 import { waterConfig } from '../config/water';
@@ -7,6 +8,7 @@ export function createEnvironmentState(options: Partial<EnvironmentOptions> = {}
   const settings = { ...resolveEnvironmentOptions(new URLSearchParams()), ...options };
   return {
     options: settings,
+    canopyField: createCanopyField(),
     time: { value: waterConfig.initialTime as number },
     wind: { value: settings.enabled && settings.wind ? 1 : 0 },
     canopy: { value: settings.enabled && settings.canopy ? 1 : 0 },

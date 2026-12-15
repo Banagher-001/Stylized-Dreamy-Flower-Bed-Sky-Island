@@ -88,15 +88,5 @@ export function applyEnvironmentMotion(shader: ArtShader, plant: boolean, state:
       `);
   }
   shader.fragmentShader = shader.fragmentShader
-    .replace('#include <common>', `#include <common>\n${canopyDeclarations}`)
-    .replace('float artCanopy(vec2 position) {', `float artCanopy(vec2 position) {
-      float environmentWave = environmentCanopyWave(position);`)
-    .replace('distanceToCanopy = min(distanceToCanopy, d);', `
-      float edgeBand = smoothstep(0.84, 0.94, d) * (1.0 - smoothstep(1.14, 1.24, d));
-      float distanceGradient = length(local / (canopyBounds.zw * canopyBounds.zw)) / max(length(local / canopyBounds.zw), 0.001);
-      d += environmentWave * ${gl(config.canopy.displacement)} * distanceGradient * edgeBand;
-      distanceToCanopy = min(distanceToCanopy, d);`)
-    .replace('float holes = step(0.74, branches) * step(0.68, artNoise(position * 8.5));',
-      `float holes = step(0.74, branches) * step(0.68, artNoise(position * 8.5));
-       holes *= 1.0 - uEnvironmentCanopy * ${gl(config.canopy.holeShade)} * (0.5 + 0.5 * environmentWave);`);
+    .replace('#include <common>', `#include <common>\n${canopyDeclarations}`);
 }

@@ -17,7 +17,7 @@ export function createWaterMaterial(state: WaterState = createWaterState(), kind
   material.name = `courtyard-water-${kind}`;
   material.flatShading = kind === 'jet';
   material.userData.waterKind = kind;
-  material.customProgramCacheKey = () => `courtyard-water-${kind}-v1`;
+  material.customProgramCacheKey = () => `courtyard-water-${kind}-v2`;
   const baseCompile = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     baseCompile(shader, renderer);
@@ -94,6 +94,12 @@ export function createWaterMaterial(state: WaterState = createWaterState(), kind
       float lightFace = smoothstep(-0.2, 0.8, waterNormal.y);
       float crownSparkle = pow(max(waterNormal.y, 0.0), 14.0) * 0.25;
       vec3 litJet = mix(uWaterJet, uWaterWhite, lightFace * 0.4 + crownSparkle);
+      if (length(vArtWorldPosition.xz - uWaterOrigin.xy) > .20) {
+        // The instanced beads pick up the same silver silhouette as the particle shell.
+        float edge = 1. - smoothstep(.34, .76, abs(normal.z));
+        vec3 core = mix(uWaterDeep, litJet, .16 + .48 * lightFace);
+        litJet = mix(core, uWaterWhite, max(edge, smoothstep(.72, .96, waterNormal.y)));
+      }
       outgoingLight = mix(uWaterShade, litJet, getShadowMask());
     `;
     const anchor = 'outgoingLight = mix(uArtWaterShade, uArtWater, getShadowMask());';

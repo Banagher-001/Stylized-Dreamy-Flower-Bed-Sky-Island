@@ -24,6 +24,7 @@ import type { OrbStyle } from '../config/orb';
 import { createCloudShadowState } from '../animation/cloudShadows';
 import { createCloudShadowBinding } from '../materials/applyCloudShadows';
 import { createBirds } from './createBirds';
+import { createTravellers } from './createTravellers';
 
 export function createScene(options: Partial<EnvironmentOptions> = {}, fountainStyle: FountainStyle = 'legacy', orbStyle: OrbStyle = 'legacy', clouds = false, flyingBirds = false) {
   const environmentState = createEnvironmentState(options);
@@ -47,7 +48,7 @@ export function createScene(options: Partial<EnvironmentOptions> = {}, fountainS
   scene.add(ground);
 
   const waterState = createWaterState();
-  const blockout = createBlockout(waterState);
+  const blockout = createBlockout(waterState, environmentState);
   scene.add(blockout.root);
   let fountainAppearance: ReturnType<typeof createFountainAppearance> | undefined;
   if (fountainStyle === 'refined') {
@@ -56,6 +57,8 @@ export function createScene(options: Partial<EnvironmentOptions> = {}, fountainS
   }
   const fountainEffects = createFountainEffects(waterState, orbStyle);
   scene.add(fountainEffects.root);
+  const travellers = createTravellers();
+  scene.add(travellers.mesh);
 
   const hemisphere = new HemisphereLight(
     palette.highlight,
@@ -136,12 +139,14 @@ export function createScene(options: Partial<EnvironmentOptions> = {}, fountainS
       disposed = true;
       cloudShadows.dispose();
       birds?.dispose();
+      environmentState.canopyField.dispose();
       groundGeometry.dispose();
       groundMaterial.dispose();
       fountainAppearance?.dispose();
       blockout.dispose();
       vegetation.dispose();
       fountainEffects.dispose();
+      travellers.dispose();
       petals?.dispose();
       sun.shadow.dispose();
       scene.clear();

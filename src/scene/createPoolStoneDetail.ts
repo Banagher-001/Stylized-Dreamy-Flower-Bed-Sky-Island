@@ -37,7 +37,33 @@ interface MossSite {
   lobes: MossPatch['lobes'];
 }
 
+// Several low overlapping lobes share one geometry per patch and follow the actual stone face.
+function mossTuft(x: number, z: number, width: number, depth: number, seed: number): MossPatch['lobes'][number] {
+  const outline = Array.from({ length: 15 }, (_, i): [number, number] => {
+    const angle = i * 2 * Math.PI / 15;
+    const r = .87 + .11 * Math.sin(5 * angle + seed) + .13 * Math.cos(7 * angle - seed);
+    return [x + width * r * Math.cos(angle), z + depth * r * Math.sin(angle)];
+  });
+  return { outline, peak: [x, z], rise: .024, rim: .009 };
+}
+
 const mossSites: readonly MossSite[] = [
+  {
+    name: 'fountain-moss-far-bank', support: 'fountain-coping-2',
+    side: 2, along: .53, radius: pool.innerRadius + .19, elevation: .585, face: 'top',
+    lobes: [
+      mossTuft(.05, -.012, .34, .129, 1), mossTuft(-.22, .033, .19, .086, 3),
+      mossTuft(-.361, -.059, .087, .051, 2), mossTuft(.395, -.024, .042, .039, 6),
+    ],
+  },
+  {
+    name: 'fountain-moss-east-bank', support: 'fountain-coping-7',
+    side: 7, along: .61, radius: pool.innerRadius + .135, elevation: .589, face: 'top',
+    lobes: [
+      mossTuft(.02, -.01, .375, .103, 6), mossTuft(-.28, .014, .16, .084, 1),
+      mossTuft(.23, .079, .165, .068, 3), mossTuft(.435, -.028, .047, .044, 1),
+    ],
+  },
   {
     name: 'fountain-moss-inner-2', support: 'fountain-rim-wall',
     side: 4, along: .87, radius: pool.innerRadius, elevation: .388, face: 'inside',
@@ -129,6 +155,22 @@ function addPedestal(fountain: Group, material: Material, own: OwnGeometry) {
 }
 
 function addMoss(fountain: Group, material: Material, own: OwnGeometry) {
+  const cap = fountain.getObjectByName('fountain-pedestal-cap');
+  if (cap instanceof Mesh) {
+    const relief = createPavingMossGeometry(cap.geometry, {
+      anchor: [0, 0],
+      lobes: [
+        mossTuft(.16, -.02, .157, .212, 2), mossTuft(.063, .17, .10, .076, 4),
+        mossTuft(-.106, .261, .069, .05, 2), mossTuft(.228, .186, .04, .058, 6),
+      ],
+    });
+    if (relief) {
+      const moss = new Mesh(own(relief), material);
+      moss.name = 'fountain-moss-pedestal';
+      moss.castShadow = moss.receiveShadow = true;
+      cap.add(moss);
+    }
+  }
   fountain.updateWorldMatrix(true, true);
   const step = Math.PI / 4;
   for (const site of mossSites) {

@@ -44,7 +44,7 @@ interface PillarDesign {
 
 export const pillarMasonry: Record<PillarName, PillarDesign> = {
   columnUpperLeft: {
-    colors: { top: '#A7B8BE', side: '#7895A2', shade: '#3B5A6A' },
+    colors: { top: '#E9DDBF', side: '#EFD9BC', shade: '#3C6174' },
     base: [
       { range: [-0.012, 0.125], size: [1.03, 1.07], cuts: [.077, .054, .103, .046], chip: .058 },
       { range: [.117, .227], size: [.91, .92], offset: [-.016, .01], cuts: [.068, .03, .049, .08], seam: [1, .36, -.11, .021] },
@@ -60,13 +60,15 @@ export const pillarMasonry: Record<PillarName, PillarDesign> = {
       { range: [3.287, 3.485], size: [1.035, .982], offset: [-.024, .018], cuts: [.145, .047, .076, .112], seam: [.28, -1, .085, .026], chip: .114, bevel: .026 },
     ],
     moss: [
-      { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'cluster', anchor: [-.249, .176], size: [.452, .398], rise: .026, angle: -.51 },
+      { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'cluster', anchor: [-.249, .176], size: [.465, .398], rise: .026, angle: -.51 },
       { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'flecks', anchor: [.213, -.241], size: [.288, .242], rise: .017, angle: .26 },
+      { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'cluster', anchor: [-.156, -.316], size: [.345, .207], rise: .032, angle: .09 },
+      { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'flecks', anchor: [.107, .282], size: [.182, .140], rise: .013 },
       { band: 'base', course: 1, piece: 0, face: 'top', shape: 'strip', anchor: [-.409, .025], size: [.055, .193], rise: .019, angle: -.12 },
     ],
   },
   columnRight: {
-    colors: { top: '#BDC2B8', side: '#81959A', shade: '#406072' },
+    colors: { top: '#F6E2C1', side: '#F3DDBE', shade: '#43677A' },
     base: [
       { range: [-.016, .148], size: [1.015, 1.072], offset: [.009, 0], cuts: [.053, .111, .062, .034], seam: [1, -.22, .29, .028], chip: .045 },
       { range: [.141, .208], size: [.878, .86], offset: [.03, -.021], cuts: [.075, .048, .054, .09], bevel: .012 },
@@ -85,11 +87,12 @@ export const pillarMasonry: Record<PillarName, PillarDesign> = {
     moss: [
       { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'cluster', anchor: [.271, -.208], size: [.285, .303], rise: .03, angle: .52 },
       { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'strip', anchor: [-.134, .286], size: [.31, .166], rise: .019, angle: -.63 },
+      { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'strip', anchor: [.081, -.376], size: [.284, .151], rise: .018, angle: .19 },
       { band: 'shaft', course: 2, piece: 1, face: 'right', shape: 'strip', anchor: [.035, .158], size: [.134, .236], rise: .016, angle: -.48 },
     ],
   },
   columnLower: {
-    colors: { top: '#9DAFB5', side: '#70909E', shade: '#355263' },
+    colors: { top: '#EEE4C4', side: '#E9D0AD', shade: '#365B70' },
     base: [
       { range: [-.017, .121], size: [1.026, 1.073], offset: [-.005, -.002], cuts: [.11, .067, .091, .053], seam: [.76, .65, -.16, .027], chip: .065 },
       { range: [.115, .238], size: [.859, .896], offset: [-.036, .027], cuts: [.102, .05, .068, .084], chip: .086 },
@@ -108,6 +111,8 @@ export const pillarMasonry: Record<PillarName, PillarDesign> = {
     moss: [
       { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'strip', anchor: [-.327, .187], size: [.311, .449], rise: .027, angle: -.4 },
       { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'cluster', anchor: [.218, -.061], size: [.245, .325], rise: .028, angle: .49 },
+      { band: 'cap', course: 1, piece: 0, face: 'top', shape: 'cluster', anchor: [-.425, -.287], size: [.233, .262], rise: .032, angle: -.42 },
+      { band: 'cap', course: 1, piece: 1, face: 'top', shape: 'strip', anchor: [.137, -.293], size: [.408, .231], rise: .031, angle: .37 },
       { band: 'shaft', course: 0, piece: 0, face: 'front', shape: 'flecks', anchor: [-.221, -.015], size: [.135, .122], rise: .018, angle: .3 },
     ],
   },

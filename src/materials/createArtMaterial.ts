@@ -1,4 +1,6 @@
 import { Color, MeshLambertMaterial, Vector4 } from 'three';
+import { canopySpan } from './createCanopyField';
+import { environmentConfig } from '../config/environment';
 import { lightingConfig } from '../config/lighting';
 import { palette } from '../config/palette';
 import { stoneConfig } from '../config/stone';
@@ -15,8 +17,8 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
   const plant = surface === 'foliage' || surface === 'flower';
   material.name = `courtyard-${surface}`;
   material.userData.artSurface = surface;
-  const environmentEnabled = environment?.options.enabled && (plant || surface === 'ground');
-  material.customProgramCacheKey = () => `courtyard-art-${surface}-v3${environmentEnabled ? '-environment-v1' : ''}`;
+  const environmentEnabled = environment?.options.enabled;
+  material.customProgramCacheKey = () => `courtyard-art-${surface}-v4${environment ? '-canopy' : ''}${environmentEnabled ? '-wind' : ''}`;
 
   material.onBeforeCompile = (shader) => {
     const trees = lightingConfig.treeShadows;
@@ -44,14 +46,11 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
       uArtQuietRegion: { value: new Vector4(ground.quietCenter[0], ground.quietCenter[1], ground.quietRadius[0], ground.quietRadius[1]) },
       uArtTreeDetailEnabled: { value: detail.enabled ? 1 : 0 },
       uArtTreeDetail: { value: new Vector4(detail.branchScale, detail.leafScale, detail.edgeBreakup, detail.gapStrength) },
-      uArtTreesEnabled: { value: trees.enabled ? 1 : 0 },
+      uArtTreesEnabled: { value: environment && trees.enabled ? 1 : 0 },
       uArtTreeNoiseScale: { value: trees.edgeNoiseScale },
       uArtTreeNoiseAmount: { value: trees.edgeNoiseAmount },
       uArtTreeSoftness: { value: trees.edgeSoftness },
-      uArtTreePatches: {
-        value: trees.patches.map(p => new Vector4(p.center[0], p.center[1], p.radius[0], p.radius[1])),
-      },
-      uArtTreeRotations: { value: trees.patches.map(p => p.rotation) },
+      uArtCanopy: { value: environment?.canopyField ?? null },
     });
 
     shader.vertexShader = shader.vertexShader
@@ -100,8 +99,7 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
       uniform float uArtTreeNoiseScale;
       uniform float uArtTreeNoiseAmount;
       uniform float uArtTreeSoftness;
-      uniform vec4 uArtTreePatches[${trees.patches.length}];
-      uniform float uArtTreeRotations[${trees.patches.length}];
+      uniform sampler2D uArtCanopy;
 
       float artHash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -114,28 +112,27 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
                    mix(artHash(cell + vec2(0.0, 1.0)), artHash(cell + vec2(1.0)), t.x), t.y);
       }
       float artCanopy(vec2 position) {
-        float distanceToCanopy = 10.0;
-        for (int i = 0; i < ${trees.patches.length}; i++) {
-          vec4 canopyBounds = uArtTreePatches[i];
-          float c = cos(uArtTreeRotations[i]);
-          float s = sin(uArtTreeRotations[i]);
-          vec2 local = mat2(c, -s, s, c) * (position - canopyBounds.xy);
-          float d = length(local / canopyBounds.zw);
-          d += (artNoise(position * uArtTreeNoiseScale) - 0.5) * uArtTreeNoiseAmount;
-          distanceToCanopy = min(distanceToCanopy, d);
-        }
-        float silhouette = 1.0 - smoothstep(1.0 - uArtTreeSoftness, 1.0 + uArtTreeSoftness, distanceToCanopy);
-        if (uArtTreeDetailEnabled < 0.5) return silhouette * uArtTreesEnabled;
-        float branches = artNoise(position * uArtTreeDetail.x + vec2(8.3, 3.7));
-        float leaves = artHash(floor(position * uArtTreeDetail.y));
-        float brokenDistance = distanceToCanopy + (branches - 0.5) * uArtTreeDetail.z + (leaves - 0.5) * 0.06;
-        float body = 1.0 - smoothstep(1.0 - uArtTreeSoftness, 1.0 + uArtTreeSoftness, brokenDistance);
-        float holes = step(0.74, branches) * step(0.68, artNoise(position * 8.5));
-        float edge = step(0.68, distanceToCanopy);
-        float gaps = max(holes, edge * step(0.78, leaves) * step(0.44, branches)) * uArtTreeDetail.w;
-        float fragments = (1.0 - body) * step(distanceToCanopy, 1.12)
-          * step(0.76, leaves) * step(0.56, branches);
-        return max(body * (1.0 - gaps), fragments) * uArtTreesEnabled;
+        if (uArtTreesEnabled < .5) return 0.;
+        float wave = ${environmentEnabled ? 'environmentCanopyWave(position)' : '0.0'};
+        vec2 p = position + vec2(1., .32) * wave * ${environmentConfig.canopy.displacement};
+        vec2 bend = vec2(artNoise(p * 2.65), artNoise(p * 2.32 + vec2(8.2, 2.1))) - .5;
+        vec2 canopyUV = p + bend * .43;
+        float d = texture2D(uArtCanopy, canopyUV / ${canopySpan.toFixed(1)} + .5).r * 2.;
+        if (d > 1.75) return 0.;
+        float branches = artNoise(p * uArtTreeDetail.x + vec2(8.3, 3.7));
+        float twigs = artNoise(p * uArtTreeNoiseScale);
+        float leaves = artNoise(p * 9.7 + vec2(3.2, 2.4));
+        float tips = artNoise(p * uArtTreeDetail.y + vec2(5.3, 4.1));
+        float split = (branches - .5) * uArtTreeDetail.z + (twigs - .5) * uArtTreeNoiseAmount;
+        float fine = artNoise(p * 43. + vec2(6., 8.));
+        float fringe = (leaves - .5) * .415 + (tips - .5) * .41 + (fine - .5) * .19;
+        float edge = d + (split + fringe) * uArtTreeDetailEnabled;
+        float body = 1. - smoothstep(1. - uArtTreeSoftness, 1. + uArtTreeSoftness, edge);
+        float shafts = smoothstep(.70, .78, branches * .5 + twigs * .25 + leaves * .25);
+        float glints = smoothstep(.72, .81, tips * .66 + leaves * .34) * smoothstep(.47, .92, edge);
+        float sunspots = smoothstep(.80, .86, fine * .61 + leaves * .39) * smoothstep(.26, .81, edge);
+        float holes = max(max(shafts, glints), sunspots) * uArtTreeDetail.w * uArtTreeDetailEnabled;
+        return body * (1. - holes * (1. - ${environmentConfig.canopy.holeShade} * (.5 + .5 * wave)));
       }
     `;
 
@@ -151,8 +148,10 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
         vec2 detailCell = floor(groundPosition * uArtGroundScales.z);
         float speckle = step(1.0 - uArtGroundDensity, artHash(detailCell)) * (artHash(detailCell + vec2(3.2, 9.1)) * 2.0 - 1.0);
         sunlitGrass *= 1.0 + speckle * uArtGroundScales.w * (1.0 - quiet * 0.85) * uArtGroundEnabled;
-        float occlusion = max(1.0 - getShadowMask(), artCanopy(vArtWorldPosition.xz));
-        outgoingLight = mix(sunlitGrass, uArtGrassShadow, occlusion);
+        float fringeLight = artNoise(groundPosition * 1.42 + vec2(19.1, 3.2));
+        float leafShade = artCanopy(groundPosition);
+        float occlusion = max(1.0 - getShadowMask(), leafShade);
+        outgoingLight = mix(sunlitGrass, uArtGrassShadow * (.83 + .34 * fringeLight), occlusion);
       `,
       stone: /* glsl */`
         vec3 worldNormal = inverseTransformDirection(normal, viewMatrix);
@@ -166,8 +165,24 @@ export function createArtMaterial(surface: ArtSurface, environment?: Environment
         vec3 sideFace = mix(coolFace, uArtStoneSide, smoothstep(0.02, 0.56, sunFacing) * sunAmount);
         vec3 topFace = mix(uArtStoneSide, uArtStoneTop, sunAmount);
         vec3 litStone = mix(sideFace, topFace, smoothstep(0.65, 0.95, worldNormal.y));
-        vec3 shadedStone = mix(coolFace, litStone, 0.12 * fillAmount);
-        outgoingLight = mix(shadedStone, litStone, getShadowMask());
+        vec3 shadedStone = mix(coolFace, litStone, 0.038 * fillAmount);
+        float exposure = getShadowMask();
+        ${environment ? `// Project the same canopy onto the wall and low paving, leaving the tall caps sunlit.
+        if (vArtWorldPosition.y < .9) {
+          vec2 ground = vArtWorldPosition.xz - vArtWorldPosition.y * vec2(${lightingConfig.sun.position[0]}, ${lightingConfig.sun.position[2]}) / ${lightingConfig.sun.position[1].toFixed(1)};
+          exposure *= 1. - artCanopy(ground);
+        }` : ''}
+        outgoingLight = mix(shadedStone, litStone, exposure);
+        // Subtle mineral planes on the uprights break up the large shaded faces.
+        if (vArtWorldPosition.y > .78) {
+          vec2 rock = vec2(vArtWorldPosition.x + vArtWorldPosition.z * .61, vArtWorldPosition.y);
+          float facet = artNoise(rock * 3.1 + vec2(5., 2.));
+          float fleck = artNoise(rock * 19.);
+          float face = smoothstep(.53, .56, facet + (fleck - .5) * .055);
+          float chip = smoothstep(.86, .91, fleck) * smoothstep(.45, .72, facet);
+          float side = 1. - smoothstep(.52, .93, worldNormal.y);
+          outgoingLight *= 1. + ((face - .47) * .15 + chip * .14) * side;
+        }
         outgoingLight *= 1.0 + vArtStoneTint * uArtStoneVariation;
         #ifdef USE_COLOR
           outgoingLight *= diffuseColor.rgb;

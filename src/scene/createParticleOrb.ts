@@ -4,15 +4,15 @@ import { samplePeriodicPhase } from '../animation/orbSurface';
 import { lightingConfig } from '../config/lighting';
 import { orbConfig, particleOrbFlow, particleOrbWave, type ParticleOrbStyle } from '../config/orb';
 
-const shellCount = 600;
+const shellCount = 1700;
 const interiorCount = Math.round(shellCount * .18);
 const referenceTime = 2.6001;
 const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 // Point sprites extend past their centers, so the shell sits inside the nominal radius.
 const shellRadius = orbConfig.radius - .013;
 const minimumPointSize = 1.30;
-const diameter = [.034, .049] as const;
-const colors = { body: '#7DB2CD', shade: '#659CBE', light: '#CEE4EE' } as const;
+const diameter = [.043, .055] as const;
+const colors = { body: '#537FB7', shade: '#243E73', light: '#D6EFFF' } as const;
 
 /** Rest positions stay in local space so the same radial field can be sampled each frame. */
 export function createParticleOrb(style: ParticleOrbStyle) {
@@ -34,7 +34,7 @@ export function createParticleOrb(style: ParticleOrbStyle) {
       const x = ring * Math.cos(turn);
       const z = ring * Math.sin(turn);
       const radius = inside
-        ? .202 * Math.cbrt((.27 + i * .754877666) % 1)
+        ? shellRadius * .81 * Math.cbrt((.27 + i * .754877666) % 1)
         : shellRadius + .0028 * Math.sin(i * 2.17);
       positions[index] = x * radius;
       positions[index + 1] = y * radius * orbConfig.shape.yRatio;
@@ -170,18 +170,18 @@ export function createParticleOrb(style: ParticleOrbStyle) {
         float facing = viewDirection.z;
         float front = smoothstep(-.52, .76, facing);
         float sun = max(dot(direction, uSunDirection), 0.0);
-        float rim = pow(1.0 - abs(facing), 2.0);
+        float rim = 1.0 - smoothstep(.34, .65, abs(facing));
         vec3 blue = mix(uShade, uBody, .18 + .64 * front + .16 * sun);
         vec3 viewLight = mat3(viewMatrix) * uSunDirection;
         vec3 halfDirection = normalize(viewLight + vec3(0.0, 0.0, 1.0));
-        float directGleam = smoothstep(.86, .992, dot(viewDirection, halfDirection));
+        float directGleam = smoothstep(.91, .998, dot(viewDirection, halfDirection));
         float rimGleam = rim * pow(sun, 3.0);
         float gleam = min(.94 * directGleam + .28 * rimGleam, 1.0);
         #ifdef ORB_FLOW
-          gleam *= .62;
+          gleam *= .42;
         #endif
         vColor = mix(blue, uLight, gleam * mix(1.0, .35, orbLayer));
-        vOpacity = (.33 + .49 * front + .09 * rim) * mix(1.0, .42, orbLayer);
+        vOpacity = (.15 + .74 * front + .13 * rim) * mix(1.0, .24, orbLayer);
         vec3 localPosition = position;
         #ifdef ORB_WAVE
           localPosition = displaceOrbPoint(position, orbDirection, orbLayer);
@@ -190,6 +190,20 @@ export function createParticleOrb(style: ParticleOrbStyle) {
           float lift = dot(localPosition - position, orbDirection);
           vColor = colorOrbFlow(vColor, orbDirection, facing, lift, orbLayer);
         #endif
+        // Backlit droplets trace a broken Fresnel rim around a deeper blue core.
+        vec2 phase = vec2(0.);
+        #ifdef ORB_WAVE
+          phase = uWavePhase;
+        #endif
+        float bend = sin(dot(orbDirection, vec3(-4., 11., 6.)) - phase.x);
+        float facet = sin(dot(orbDirection, vec3(16., 8., -14.)) + phase.y + bend * 2.);
+        float edge = 1.0 - smoothstep(.30, .52, abs(facing) + facet * .13);
+        float glint = smoothstep(.86, .99, facet) * smoothstep(-.31, .48, bend) * smoothstep(.56, .77, facing)
+          * smoothstep(.66, .91, dot(viewDirection, halfDirection));
+        float sky = smoothstep(.06, .55, viewDirection.y + .12 * facet);
+        vColor = mix(vColor, uLight, sky * .40);
+        float flare = max(edge * (.97 - .18 * viewDirection.y + facet * .28), glint);
+        vColor = mix(vColor, vec3(.94, 1., 1.), clamp(flare, 0., 1.) * (1. - orbLayer));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(localPosition, 1.0);
         gl_PointSize = max(uMinimumPointSize, .5 * abs(projectionMatrix[1][1]) * uSampleHeight * orbDiameter);
       }

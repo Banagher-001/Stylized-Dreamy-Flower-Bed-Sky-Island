@@ -56,8 +56,8 @@ export function createFlowerGeometry(petals: 4 | 5) {
   for (let i = 0; i < petals; i++) {
     const angle = i * Math.PI * 2 / petals;
     const point = (radius: number, offset: number, y: number): Point => [Math.cos(angle + offset) * radius, y, Math.sin(angle + offset) * radius];
-    const root = point(0.07, 0, 0), left = point(0.33, -0.48, 0.035);
-    const tip = point(0.5, 0, 0.08), right = point(0.33, 0.48, 0.035);
+    const root = point(0.07, 0, 0), left = point(0.35, -0.58, 0.035);
+    const tip = point(0.5, 0, 0.08), right = point(0.35, 0.58, 0.035);
     b.triangle(root, tip, left);
     b.triangle(root, right, tip);
   }

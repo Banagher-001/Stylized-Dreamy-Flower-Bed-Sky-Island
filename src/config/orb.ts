@@ -17,21 +17,24 @@ export const particleOrbFlow = {
   frontTime: 3.5,
   crestWidth: [.056, .167],
   backWeight: .30,
-  colors: { crest: '#E2F5FB', shade: '#4C8BAE' },
+  colors: { crest: '#F6FFFF', shade: '#24476F' },
 } as const;
 
 export const particleOrbDrops = {
   clearance: .02,
-  // Two release directions on the lower arc reached by the surface flow.
+  // Stagger the two small drips and the larger beads on either side of the crown.
   beads: [
     { direction: [-.82, -.26, .51], phase: .36, formationTime: .16, radius: .024, speed: .84, vy: -.06, strength: 1.6 },
     { direction: [-.74, -.25, .62], phase: .88, formationTime: .14, radius: .019, speed: .81, vy: -.06, strength: 1.12 },
+    { direction: [.90, -.12, -.42], phase: 1.82, formationTime: .33, radius: .054, speed: .77, vy: .21, strength: 1.52 },
+    { direction: [-.84, .18, .51], phase: 2.13, formationTime: .49, radius: .046, speed: .57, vy: .18, strength: 1.23 },
+    { direction: [.69, .46, -.56], phase: 3.34, formationTime: .38, radius: .033, speed: .73, vy: .15, strength: 1.35 },
   ],
 } as const;
 
 export const orbConfig = {
-  radius: .26,
-  centerY: 1.37,
+  radius: .34,
+  centerY: 1.43,
   floatAmplitude: .03,
   floatPeriod: 6,
   sphereSegments: [12, 8] as const,

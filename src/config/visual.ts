@@ -1,4 +1,4 @@
-export const pixelResolutions = [320, 384, 448] as const;
+export const pixelResolutions = [320, 384, 448, 720, 960] as const;
 export type PixelResolution = typeof pixelResolutions[number];
 export type FinishProfile = 'clean' | 'soft';
 
@@ -10,7 +10,7 @@ export interface PixelOptions {
 
 /** A fixed scene grid preserves world detail across viewport/DPR changes. */
 export const visualConfig = {
-  resolution: 384 as PixelResolution,
+  resolution: 960 as PixelResolution,
   finish: 'clean' as FinishProfile,
   finishes: {
     clean: { levels: 0, dither: 0 },

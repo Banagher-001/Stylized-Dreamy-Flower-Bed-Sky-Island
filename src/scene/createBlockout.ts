@@ -4,6 +4,7 @@ import {
   Mesh,
 } from 'three';
 import type { BufferGeometry } from 'three';
+import type { EnvironmentState } from '../animation/environmentMotion';
 import { layoutConfig } from '../config/layout';
 import { pavingMoss } from '../config/pavingMoss';
 import { stoneConfig } from '../config/stone';
@@ -19,7 +20,7 @@ import { createPoolMasonry } from './createPoolMasonry';
 import { createPoolStoneDetail } from './createPoolStoneDetail';
 
 /** Approved composition with shared, deterministic low-poly stone details. */
-export function createBlockout(waterState?: WaterState) {
+export function createBlockout(waterState?: WaterState, environment?: EnvironmentState) {
   const root = new Group();
   root.name = 'courtyard-blockout';
   const geometries = new Set<BufferGeometry>();
@@ -29,7 +30,7 @@ export function createBlockout(waterState?: WaterState) {
   }
 
   const blockGeometries = new Map<string, BufferGeometry>();
-  const stoneMaterial = createStoneMaterial();
+  const stoneMaterial = createStoneMaterial(undefined, environment);
   const exposedStone = createStoneMaterial({ top: '#557282', side: '#637E8B', shade: '#36546A' });
   const mossMaterial = createStoneMaterial({ top: '#FFFFFF', side: '#E5EBDC', shade: '#88A29A' });
   mossMaterial.name = 'courtyard-stone-moss';

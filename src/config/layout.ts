@@ -2,7 +2,7 @@
 export const layoutConfig = {
   fountain: {
     position: [0.12, 0, 0] as const,
-    rotationY: 0.12,
+    rotationY: -0.29,
     baseRadius: 2.76,
     baseHeight: 0.12,
     outerRadius: 2.65,
@@ -40,7 +40,7 @@ export const layoutConfig = {
   },
   path: {
     position: [5.33, 0, 1.38] as const,
-    rotationY: 0,
+    rotationY: -.16,
     // Center and dimensions are measured in the path group's XZ plane.
     // Cuts run from the -X/-Z corner toward +X first.
     // Each lower bevel sits below grade and each chip ends above it.

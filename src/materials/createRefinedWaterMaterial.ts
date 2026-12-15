@@ -13,7 +13,7 @@ import { poolShoreFoamGLSL } from './poolShoreFoam';
 export function createRefinedWaterMaterial(state: WaterState) {
   const material = createArtMaterial('water');
   material.name = 'courtyard-water-refined-surface';material.userData.waterKind = 'refined-surface';
-  material.customProgramCacheKey = () => 'courtyard-water-refined-surface-v8';
+  material.customProgramCacheKey = () => 'courtyard-water-refined-surface-v9';
   const baseCompile = material.onBeforeCompile.bind(material);
   material.onBeforeCompile = (shader, renderer) => {
     baseCompile(shader, renderer);
@@ -56,7 +56,7 @@ export function createRefinedWaterMaterial(state: WaterState) {
       uPoolShelfGrades: { value: shelves.map(({ grade }) => grade) },
       uPoolLevels: { value: new Vector3(f.waterHeight, f.baseHeight, fountainShelf.bedInset) },
       uPoolOptics: { value: new Vector3(1 / optics.refractiveIndex, optics.normalTilt, optics.absorption) },
-      uPoolCloudMotion: { value: new Vector4(clouds.heightAboveWater, clouds.driftSpeed, clouds.repeatDistance, clouds.waveInfluence) },
+      uPoolCloudMotion: { value: new Vector4(clouds.heightAboveWater, clouds.driftSpeed, clouds.driftRadius, clouds.waveInfluence) },
       uPoolRearCloud: { value: new Vector2(...clouds.rearCenter) },
       uPoolNearCloud: { value: new Vector2(...clouds.nearCenter) },
       uPoolCloudBody: { value: new Color(clouds.body) },
@@ -103,6 +103,12 @@ export function createRefinedWaterMaterial(state: WaterState) {
       vec2 poolLocalXZ(vec2 direction) {
         return vec2(uPoolOrigin.z * direction.x - uPoolOrigin.w * direction.y,
                     uPoolOrigin.w * direction.x + uPoolOrigin.z * direction.y);
+      }
+
+      // Resolve the painted sky along the courtyard diagonal in fixed world space.
+      vec2 poolSkyAxes(vec2 local) {
+        vec2 world = vec2(dot(local, uPoolOrigin.zw), dot(local, vec2(-uPoolOrigin.w, uPoolOrigin.z)));
+        return vec2(dot(world, vec2(.96, -.28)), dot(world, vec2(.28, .96)));
       }
 
       ${poolCloudReflectionGLSL}
@@ -159,19 +165,24 @@ export function createRefinedWaterMaterial(state: WaterState) {
         return vec3(path, face, front);
       }
 
-      float reflectedBank(vec2 p, vec2 normal, vec4 profile, float lean, float aa) {
-        float along = dot(p, vec2(normal.y, -normal.x));
-        float across = uPoolBoundary.x - dot(p, normal);
-        float branches = artNoise(vec2(along * 5.1, across * 4.2) + vec2(profile.w, 7.4));
-        float endShape = along - across * lean + (branches - .5) * .14;
-        float taper = smoothstep(profile.x - .05, profile.x + .29, endShape)
-          * (1.0 - smoothstep(profile.y - .35, profile.y + .078, endShape));
-        float disturbance = sin(along * 8.7 + uPoolTime * .52 + profile.w) * .029;
-        float reach = (profile.z * pow(taper, .64) + (branches - .5) * .29 + disturbance) * smoothstep(.03, .36, taper);
-        float edge = 1.0 - smoothstep(reach - .026 - aa * .4, reach + .058 + aa * .45, across);
-        float sky = artNoise(vec2(along * 6.7 + profile.w, across * 17.0 - disturbance * 2.0));
-        float gaps = smoothstep(.69, .89, sky) * .38;
-        return edge * taper * smoothstep(.036, .15, across) * (1.0 - gaps);
+      // Broken reflection of the eastern overhang. Keep the western half open to the sky.
+      float reflectedBank(vec2 q, float grain, float aa) {
+        float shadow = 1.69 + .16 * sin(q.y * 4.2 + .43)
+          + .11 * sin(q.y * 8.2 + 1.36) + (grain - .5) * .21;
+        float gap = smoothstep(.73, .86, artNoise(q * vec2(14., 9.) + vec2(.4, 5.1)));
+        return smoothstep(shadow - aa, shadow + aa, q.x) * (1. - .87 * gap)
+          * smoothstep(-1.47, -.93, q.y) * (1. - smoothstep(.61, .86, q.y));
+      }
+
+      // A sun-facing band of turbulent water curls around the square plinth.
+      float plinthWash(vec2 p, vec2 q, float grain, float aa) {
+        float d = length(p);
+        float surge = sin(d * 24. - uPoolTime * 1.75 + grain * 2.);
+        float lip = .522 + (grain - .5) * .084 + surge * .019;
+        float crest = 1. - smoothstep(lip - .012, lip + .020 + aa * .38, d);
+        float facing = smoothstep(-.40, -.18, q.x + q.y * .46);
+        float wake = smoothstep(.56, .82, grain) * (1. - smoothstep(lip, lip + .12, d));
+        return max(crest * (.06 + .94 * facing), wake);
       }
 
       float bankGlint(vec2 p, vec2 normal, vec2 segment, float offset, float phase, float aa) {
@@ -267,9 +278,13 @@ export function createRefinedWaterMaterial(state: WaterState) {
       float broad = artNoise(p * vec2(2.2, 1.6) + drift * .5 + vec2(3.7, 6.1));
       float aa = clamp(max(fwidth(p.x), fwidth(p.y)), .003, .12);
       float centerDistance = length(p);
-      float leftReflection = reflectedBank(p, vec2(-.923880, -.382683), vec4(-.93, 1.01, .58, 4.6), -.27, aa);
-      float backReflection = reflectedBank(p, vec2(-.382683, -.923880), vec4(-1.03, .99, .75, 12.3), .51, aa);
-      float reflection = max(leftReflection, backReflection)
+      vec2 q = poolSkyAxes(p);
+      // Advect short capillary facets over the longer waves without screen-space swimming.
+      vec2 current = vec2(.07, -.12) * t;
+      float facets = artNoise(q * vec2(11., 18.) + current);
+      float grain = artNoise(q * vec2(24., 32.) - current * 1.4);
+      vec2 warped = q + (vec2(facets, grain) - .5) * vec2(.12, .15);
+      float reflection = reflectedBank(warped, grain, aa)
         * smoothstep(uPoolClearRadius.x, uPoolClearRadius.y, centerDistance);
 
       float shoreDistance = 10.0;
@@ -302,24 +317,25 @@ export function createRefinedWaterMaterial(state: WaterState) {
         if (hit.y > 0.0 && hit.x < nearestStone.x) nearestStone = hit;
       }
       float nearBank = 1.0 - smoothstep(.025, .27, shoreDistance + (broad - .5) * .047);
-      float depth = (1.0 - exp(-bedPath * uPoolOptics.z)) * mix(.07, .46, smoothstep(.24, 1.43, shoreDistance));
+      float depth = (1.0 - exp(-bedPath * uPoolOptics.z)) * mix(.08, .68, smoothstep(.24, 1.43, shoreDistance));
       vec3 clearWater = mix(uPoolBase, uPoolMiddle, depth);
       clearWater = mix(clearWater, uPoolShallow, max(nearBank * .24, shelf.x * .82));
       vec3 submergedTone = mix(clearWater, uPoolShelfWater, exp(-nearestStone.x * uPoolOptics.z * 2.4));
       clearWater = mix(clearWater, submergedTone, nearestStone.y * .78);
       clearWater = mix(clearWater, uPoolSubmergedLip, nearestStone.z * .37);
-      clearWater *= .985 + (broad - .5) * .054;
+      clearWater *= 1.02 + (broad - .5) * .083 + (facets - .5) * .032;
+      clearWater = mix(clearWater, uPoolBase, smoothstep(.58, 1.12, -q.y) * .42);
       float reflectedShade = reflection * smoothstep(.17, .94, reflection);
-      vec3 litWater = mix(clearWater, uPoolDeep, reflectedShade * .86);
+      vec3 litWater = mix(clearWater, uPoolDeep, reflectedShade * .994);
 
       vec2 localWind = poolLocalXZ(uPoolWind);
       float dropZone = 1.0 - smoothstep(.19, .45, length(p - uPoolDropFocus));
-      vec4 clouds = samplePoolClouds(p, localIncident, waterTilt, localWind, aa);
-      float clearMargin = smoothstep(.16, .31, shoreDistance) * (1.0 - dropZone * .98)
-        * (1.0 - max(shelf.x, nearestStone.y) * .92);
-      float viewResponse = .91 + .16 * smoothstep(.08, .48, 1.0 + localIncident.y);
-      vec2 cloudOpacity = clouds.xy * vec2(.90, .68) * clearMargin * viewResponse
-        * (1.0 - reflectedShade * .68);
+      vec4 clouds = samplePoolClouds(p + (vec2(facets, grain) - .5) * .14, localIncident, waterTilt, localWind, aa);
+      float clearMargin = smoothstep(.01, .12, shoreDistance) * (1. - dropZone * .45)
+        * (1. - max(shelf.x, nearestStone.y) * .86);
+      float viewResponse = .94 + .06 * smoothstep(.08, .48, 1. + localIncident.y);
+      vec2 cloudOpacity = clouds.xy * vec2(.99, .96) * clearMargin * viewResponse
+        * (1. - reflectedShade * .94);
       float cloudLight = max(cloudOpacity.x, cloudOpacity.y);
       float cloudBody = cloudOpacity.x >= cloudOpacity.y ? clouds.z : clouds.w;
       vec3 reflectedCloud = mix(uPoolCloudEdge, uPoolCloudBody, cloudBody);
@@ -332,6 +348,7 @@ export function createRefinedWaterMaterial(state: WaterState) {
       float shelfLight = shelf.y * shelfArc * shelfPulse;
       float shoreLight = max(max(litBack, litCorner) * .60, shelfLight * .34);
       float foam = max(samplePoolShoreFoam(p, shoreDistance, aa), shelf.z);
+      float wash = plinthWash(p, q, grain, aa);
       float glintRemaining = 1.0 - smoothstep(.06, .64, foam) * .66;
 
       vec2 impactSample = vec2(0.0);
@@ -346,16 +363,30 @@ export function createRefinedWaterMaterial(state: WaterState) {
       float shoreWhite = shoreLight * .83 * glintRemaining;
       litWater = mix(litWater, uPoolWhite, shoreWhite);
       litWater = mix(litWater, uPoolWindRippleLight, windLight);
-      litWater = mix(litWater, uPoolFoamWhite, foam * (.91 - .30 * reflectedShade));
-      litWater = mix(litWater, uPoolImpactLight, impacts);
-      vec3 shadedWater = mix(uPoolShade, clearWater, .24 + shelf.x * .43);
-      shadedWater = mix(shadedWater, uPoolDeep * .88, reflectedShade * .65);
-      shadedWater = mix(shadedWater, mix(uPoolCloudEdge, uPoolShade, .22), cloudLight * .65);
-      shadedWater = mix(shadedWater, uPoolWhite, shoreWhite * .13 + shelfLight * .08 * glintRemaining);
-      shadedWater = mix(shadedWater, uPoolWindRippleLight, windLight * .30);
-      shadedWater = mix(shadedWater, uPoolFoamShade, foam * (.62 - .22 * reflectedShade));
-      shadedWater = mix(shadedWater, uPoolImpactLight, impacts * .45);
-      outgoingLight = mix(shadedWater, litWater, getShadowMask());
+      vec3 shadedWater = mix(uPoolShade, uPoolDeep, .27 + reflectedShade * .57);
+      shadedWater = mix(shadedWater, uPoolCloudEdge, cloudLight * .26);
+      shadedWater = mix(shadedWater, uPoolWhite, shoreWhite * .24 + windLight * .32);
+      // Shadows ripple at their edges while the stone and the actual shadow map stay fixed.
+      float sun = getShadowMask();
+      float penumbra = length((warped - vec2(-.60, -.08)) / vec2(.76, .36));
+      float brokenShade = 1. - smoothstep(.92, 1.015, penumbra + .22 * (grain - .5));
+      // The sky stays visible across the eastern column's cast shadow.
+      float east = smoothstep(.02, .42, q.x) * (1. - smoothstep(1.47, 1.52, warped.x + .28 * (grain - .5) - .20 * sin(q.y * 4.6 + .69)));
+      sun = max(sun, east) * (1. - .995 * brokenShade);
+      vec3 water = mix(shadedWater, litWater, sun);
+
+      // Sparse tilted glints get a dark trailing face, like a tiny mirrored wave.
+      vec2 streak = vec2(q.x + q.y * .76, q.y - q.x * .45);
+      vec2 fine = streak * vec2(30., 12.) + current;
+      float crest = artNoise(fine);
+      float cut = artNoise(fine + vec2(.68, .05));
+      float shimmer = smoothstep(.55, .82, facets) * smoothstep(.08, .31, shoreDistance);
+      float flash = smoothstep(.817, .899, crest) * shimmer;
+      float trough = smoothstep(.807, .916, cut) * shimmer;
+      water = mix(water, uPoolDeep, trough * .87);
+      water = mix(water, uPoolWhite, flash);
+      water = mix(water, mix(uPoolFoamShade, uPoolFoamWhite, sun), max(foam, wash));
+      outgoingLight = mix(water, uPoolImpactLight, impacts);
     `;
     const anchor = 'outgoingLight = mix(uArtWaterShade, uArtWater, getShadowMask());';
     if (!shader.fragmentShader.includes(anchor)) throw new Error('Pool surface extension anchor changed.');

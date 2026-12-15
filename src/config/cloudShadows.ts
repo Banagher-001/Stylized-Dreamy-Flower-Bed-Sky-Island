@@ -8,5 +8,5 @@ export const cloudShadowConfig = {
     { along: -3.0, across: -1.4, radius: [4.6, 3.3] as const, density: 1.0 },
     { along: 12.0, across: 4.6, radius: [5.6, 3.7] as const, density: .88 },
   ] as const,
-  response: { ground: .18, stone: .14, foliage: .13, flower: .10, water: .075, orb: .05, jet: .045 },
+  response: { ground: .12, stone: .075, foliage: .13, flower: .10, water: .075, orb: .05, jet: .045 },
 } as const;
