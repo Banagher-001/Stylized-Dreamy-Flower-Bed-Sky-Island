@@ -1,7 +1,7 @@
 import { Camera, Vector3 } from 'three';
-import { filmStations, sampleFilmPresentation } from './filmReading';
+import { filmStations, hasVideoGallery, sampleFilmPresentation } from './filmReading';
 import type { FilmReadingFrame } from './filmReading';
-import { filmSliceWorks, filmWorks, workLabel } from './filmContent';
+import { filmSliceWorks, filmWorks, videoWorks, workLabel } from './filmContent';
 import type { ExhibitionWork } from './filmContent';
 import { createFilmGallery } from './createFilmGallery';
 import type { ViewerImage, ViewerRequest } from './createMediaViewer';
@@ -30,11 +30,11 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
   const bodies = [
     `<div class="film-media film-hero">${picture(primary)}</div><p class="film-caption" data-film-ink>${escape(primary.summary)}</p>${badge}${heroAction}`,
     '',
-    `<div class="film-media film-diptych">${picture(secondary, secondary.title)}${picture(primary, primary.title)}</div>${badge}`,
+    hasVideoGallery ? '' : `<div class="film-media film-diptych">${picture(secondary, secondary.title)}${picture(primary, primary.title)}</div>${badge}`,
     '<p class="film-epilogue" data-film-ink>继续向下，进入交互实验。</p><span class="film-closing-trace" aria-hidden="true">↓</span>',
   ];
-  const titles = [primary.title, '画面切片', '视觉探索', '影像，仍在继续。'];
-  panel.innerHTML = filmStations.map((s, i) => `<article data-film-station="${s.id}" aria-labelledby="film-${s.id}-title" aria-hidden="true" inert hidden><p class="film-eyebrow">02 / AI 影像 ${s.id === 'B2' ? '<span class="film-slice-count"></span>' : `<span>${s.label}</span>`}</p><h2 id="film-${s.id}-title">${escape(titles[i]!)}</h2><div class="film-body">${bodies[i]}</div></article>`).join('');
+  const titles = [primary.title, '画面切片', filmStations[2].label, '影像，仍在继续。'];
+  panel.innerHTML = filmStations.map((s, i) => `<article data-film-station="${s.id}" aria-labelledby="film-${s.id}-title" aria-hidden="true" inert hidden><p class="film-eyebrow">02 / AI 影像 ${s.id === 'B2' || (s.id === 'B3' && hasVideoGallery) ? '<span class="film-slice-count"></span>' : `<span>${s.label}</span>`}</p><h2 id="film-${s.id}-title">${escape(titles[i]!)}</h2><div class="film-body">${bodies[i]}</div></article>`).join('');
   const connector = document.createElementNS('http://www.w3.org/2000/svg', 'svg');connector.classList.add('film-reading-link');connector.setAttribute('aria-hidden', 'true');
   const line = document.createElementNS('http://www.w3.org/2000/svg', 'path');connector.append(line);
   app.querySelector('main')!.append(connector, panel);
@@ -42,10 +42,14 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
   const galleryArticle = articles[1]!;
   const sliceImages = filmSliceWorks.map(({ work, originalSrc }) => imageMedia(work, originalSrc));
   const gallery = createFilmGallery(galleryArticle, filmSliceWorks, (index, trigger) => openMedia({ images: sliceImages, index }, trigger), gallerySettled);
+  const videoArticle = articles[2]!;
+  const videos = hasVideoGallery ? createFilmGallery(videoArticle, videoWorks, (index, trigger) => {
+    viewWork(videoWorks[index]!.work, trigger, true);
+  }, gallerySettled) : undefined;
   const flow = createReaderFlow(panel);
   const parts = articles.map((article) => ({
     article, title: article.querySelector<HTMLElement>('h2')!, eyebrow: article.querySelector<HTMLElement>('.film-eyebrow')!, body: article.querySelector<HTMLElement>('.film-body')!, media: article.querySelector<HTMLElement>('.film-media'),
-    inks: [...article.querySelectorAll<HTMLElement>('[data-film-ink],.film-play')], buttons: article === galleryArticle ? [] : [...article.querySelectorAll<HTMLButtonElement>('button')],
+    inks: [...article.querySelectorAll<HTMLElement>('[data-film-ink],.film-play')], buttons: article === galleryArticle || (videos && article === videoArticle) ? [] : [...article.querySelectorAll<HTMLButtonElement>('button')],
   }));
   const listeners = new AbortController();
   const point = new Vector3();
@@ -67,6 +71,7 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
 
   function sourceImages(article: HTMLElement) {
     if (article === galleryArticle) { gallery.prepare();return; }
+    if (videos && article === videoArticle) { videos.prepare();return; } // Poster only.
     for (const img of article.querySelectorAll<HTMLImageElement>('img[data-work-image]')) {
       if (img.hasAttribute('src')) continue;
       const work = filmWorks.find((w) => w.id === img.dataset.workImage)!;
@@ -88,7 +93,8 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
     if (anchor) point.copy(anchor);else point.set(4.41, reading.station.y, -1);
     point.project(camera);
     const x = bounds.left + (point.x + 1) * bounds.width / 2, y = bounds.top + (1 - point.y) * bounds.height / 2;
-    const gallery = reading.station.id === 'B2';
+    const isVideo = hasVideoGallery && reading.station.id === 'B3';
+    const gallery = reading.station.id === 'B2' || isVideo;
     const stacked = window.innerWidth <= 1000;
     const right = stacked ? window.innerWidth - 16 : nav.left - 24;
     const desiredLeft = stacked ? 16 : x + (gallery ? 64 : bounds.width * .085);
@@ -106,7 +112,7 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
       const heldY = bounds.top + (1 - fitPoint.y) * bounds.height / 2;
       const minTop = stacked ? Math.max(heading.bottom + 16, heldY + 40) : Math.max(header.bottom + 16, desiredLeft < heading.right + 16 ? heading.bottom + 16 : 0);
       const bottom = stacked ? Math.min(bounds.bottom - 20, nav.top - 20) : bounds.bottom - 20;
-      const desiredHeight = gallery ? Math.min(520, panelWidth * .61) : reading.station.id === 'B3' ? 280 : (panelWidth - (stacked ? 28 : 40)) * primary.image.height / primary.image.width;
+      const desiredHeight = isVideo ? Math.min(640, (panelWidth - 28) * .74) : gallery ? Math.min(520, panelWidth * .61) : reading.station.id === 'B3' ? 280 : (panelWidth - (stacked ? 28 : 40)) * primary.image.height / primary.image.width;
       const mediaHeight = Math.max(0, Math.min(desiredHeight, Math.floor(bottom) - Math.ceil(minTop) - chrome - 1));
       panel.style.setProperty('--film-media-height', `${mediaHeight}px`);
       panelHeight = panel.getBoundingClientRect().height;
@@ -144,12 +150,13 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
     prime() { if (!disposed && !primed) { primed = true;sourceImages(articles[0]!); } },
     setFlow(enabled: boolean, measuring = false) {
       flow.set(enabled);lastSignature = '';dirty = true;
-      if (!measuring) gallery.setFlow(enabled);
+      if (!measuring) { gallery.setFlow(enabled);videos?.setFlow(enabled); }
       if (enabled) {
         for (const article of articles) sourceImages(article);
       } else measure();
     },
-    setCovered(value: boolean) { gallery.setCovered(value); },
+    setCovered(value: boolean) { gallery.setCovered(value);videos?.setCovered(value); },
+    get videosReady() { return videos?.ready ?? true; },
     get galleryReady() { return gallery.ready; },
     get galleryImage() { return gallery.image; },
     update(next: FilmReadingFrame | undefined, nextCamera: Camera, reducedMotion = false, measuring = false) {
@@ -160,6 +167,8 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
         const held = host.dataset.cameraState === 'settled';
         const side = Number(host.dataset.displayH) > filmStations[1].stop ? -1 : 1;
         gallery.setImmersive(reading?.station.id === 'B2' && reading.phase === 'read', held, side);
+        videos?.setImmersive(reading?.station.id === 'B3' && reading.phase === 'read', held,
+          Number(host.dataset.displayH) > filmStations[2].stop ? -1 : 1);
       }
       if (lastProjection !== camera.projectionMatrix.elements[0]) { lastProjection = camera.projectionMatrix.elements[0]!;dirty = true; }
       if (previousPhase !== (reading?.phase ?? 'off')) { previousPhase = reading?.phase ?? 'off';dirty = true; }
@@ -193,6 +202,6 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
       return state;
     },
     get element() { return panel; },
-    dispose() { disposed = true;if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);gallery.dispose();listeners.abort();observer.disconnect();panel.remove();connector.remove(); },
+    dispose() { disposed = true;if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);gallery.dispose();videos?.dispose();listeners.abort();observer.disconnect();panel.remove();connector.remove(); },
   };
 }

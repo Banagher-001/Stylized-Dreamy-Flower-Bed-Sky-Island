@@ -1,8 +1,12 @@
+import { videoWorks } from './filmContent';
+
+export const hasVideoGallery = videoWorks.length > 0;
+
 /** Second-pillar coordinates and scroll-only presentation, independent of assets. */
 export const filmStations = [
   { id: 'B1', start: 4.4, end: 5.4, y: 2.8, label: '影像展映', stop: 4.95 },
   { id: 'B2', start: 5.4, end: 6.4, y: 2.15, label: '画面切片', stop: 5.95 },
-  { id: 'B3', start: 6.4, end: 7.2, y: 1.5, label: '视觉探索', stop: 6.84 },
+  { id: 'B3', start: 6.4, end: 7.2, y: 1.5, label: hasVideoGallery ? '动态影像' : '视觉探索', stop: 6.84 },
   { id: 'B4', start: 7.2, end: 8, y: .85, label: '影像余韵', stop: 7.64 },
 ] as const;
 

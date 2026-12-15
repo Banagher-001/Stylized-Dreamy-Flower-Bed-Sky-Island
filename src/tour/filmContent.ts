@@ -1,5 +1,8 @@
 import signalImage from '../assets/signal-garden.webp';
 import formImage from '../assets/liquid-form.webp';
+import contractFilm from '../assets/films/contract-transformation.mp4';
+import contractPoster from '../assets/films/contract-transformation.webp';
+import contractPreview from '../assets/films/contract-preview.mp4';
 import { portfolioSlices } from './portfolioSlices';
 
 export interface ExhibitionWork {
@@ -18,9 +21,11 @@ export interface FilmSliceItem {
   work: ExhibitionWork;
   framedViews?: boolean;
   originalSrc?: string;
+  previewSrc?: string;
+  durationSeconds?: number;
 }
 
-/** Existing website-design concepts; no personal film or production credit supplied. */
+/** These original design samples are labelled separately from the portfolio. */
 export const filmWorks: readonly ExhibitionWork[] = [
   {
     id: 'signal-garden', title: '异星来信', summary: '关于遗迹、信号与生命的视觉设想。', provenance: 'design-sample',
@@ -37,9 +42,20 @@ export const filmSliceWorks: readonly [FilmSliceItem, ...FilmSliceItem[]] = [
   { work: filmWorks[0]!, framedViews: true },
 ];
 
+// Only complete works belong in the gallery. A short preview is never a separate entry.
+export const videoWorks: readonly FilmSliceItem[] = [{
+  work: {
+    id: 'contract-transformation', title: '契约变身', summary: '', provenance: 'real',
+    image: { src: contractPoster, width: 480, height: 854, alt: '风雪中的银龙展开双翼，崖上的人物仰望发光的契约法阵' },
+    video: { kind: 'file', src: contractFilm, mime: 'video/mp4' },
+  },
+  previewSrc: contractPreview,
+  durationSeconds: 58,
+}];
+
 export const filmAvailability = {
   presentation: 'design-sample',
-  realFilm: 'not-supplied',
+  realFilm: videoWorks.length ? 'file' : 'not-supplied',
   productionFrames: 'not-supplied',
   portfolioImages: portfolioSlices.length,
   responsibilities: 'not-supplied',

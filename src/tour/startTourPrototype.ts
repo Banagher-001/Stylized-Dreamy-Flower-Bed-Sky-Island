@@ -514,7 +514,7 @@ resizeLayout();
 window.scrollTo({ top: 0, behavior: 'instant' });
 try {
   view = createRenderer(host, mode, (aspect) => { lastAspect = aspect;world.setAspect(aspect);applyCamera(); }, resolveVisualOptions(query), rendererState);
-  view.canvas.setAttribute('aria-label', '滚动庭院：第一柱介绍，第二柱AI影像设计样片，第三柱交互实验包含罗森便利店和瓶中海洋，随后回到水潭。');
+  view.canvas.setAttribute('aria-label', '滚动庭院：第一柱介绍，第二柱AI影像图集和动画短片，第三柱交互实验包含罗森便利店和瓶中海洋，随后回到水潭。');
   view.start(world.scene, world.camera, update);
   syncAnimation(animation.state);
 } catch (error) {
@@ -557,6 +557,7 @@ function guideReady(stop: GuideStop) {
   if (frame.body < .999 || frame.title < .999 || 'media' in frame && frame.media! < .999) return unread;
   if (stop.id === 'A3' && !reader.entranceReady) return unread;
   if (stop.id === 'B2' && !filmReader.galleryReady) return unread;
+  if (stop.id === 'B3' && !filmReader.videosReady) return unread;
   if (stop.id === 'C2') {
     const scene = article.querySelector<HTMLElement>('.experiment-window-stage')?.dataset.sceneState;
     if (!scene || scene === 'prepared' || scene === 'loading') return unread;

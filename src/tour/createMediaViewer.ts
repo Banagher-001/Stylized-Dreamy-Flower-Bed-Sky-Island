@@ -127,7 +127,11 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
     const ready = () => {
       if (token !== generation || !dialog.open) return;
       clearTimeout(timer);
-      state('ready', item.kind === 'video' ? '使用影片控件播放，可按 ESC 返回。' : gallery ? `已载入《${item.title}》原图。` : '完整画面，可按 ESC 返回。');
+      if (item.kind === 'video') {
+        state('ready', matchMedia('(pointer: coarse)').matches ? '拖动进度条可跳转，轻点「关闭」返回。' : '拖动进度条可跳转，按 Esc 返回。');
+      } else {
+        state('ready', gallery ? `已载入《${item.title}》原图。` : '完整画面，可按 ESC 返回。');
+      }
     };
     const failed = () => { if (token === generation && dialog.open) { clearTimeout(timer);state('error', item.kind === 'image' ? '画面暂时无法载入，可重试或关闭返回。' : '影片暂时无法播放，可重试或关闭返回。'); } };
     if (item.kind === 'image') {

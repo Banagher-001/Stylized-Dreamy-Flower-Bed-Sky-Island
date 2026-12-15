@@ -12,59 +12,84 @@ const front = pose(0, 0, 0, 0, 0);
 const viewNames = new Map<View, string>([['full', '全景'], ['near', '局部'], ['detail', '细节']]);
 
 export function createFilmGallery(
-  article: HTMLElement, items: readonly [FilmSliceItem, ...FilmSliceItem[]], openImage: (index: number, trigger: HTMLElement) => void,
+  article: HTMLElement, items: readonly FilmSliceItem[], openItem: (index: number, trigger: HTMLElement) => void,
   onSettle: () => void,
 ) {
+  if (!items.length) throw new Error('A film gallery requires at least one entry');
+  const videos = article.dataset.filmStation === 'B3';
+  const id = videos ? 'film-video-current' : 'film-slice-current';
+  const unit = videos ? '部' : '张';
+  article.toggleAttribute('data-video-gallery', videos);
   const body = article.querySelector<HTMLElement>('.film-body')!;
   body.innerHTML = `
     <div class="film-media film-slice-media" data-slice-phase="waiting" data-slice-multiple="${items.length > 1}">
-      <button type="button" class="film-image-button film-slice-button" id="film-slice-current" aria-haspopup="dialog" data-reader-managed disabled>
+      <button type="button" class="film-image-button film-slice-button" id="${id}" aria-haspopup="dialog" data-reader-managed disabled>
         <span class="film-slice-viewport" aria-hidden="true"></span>
       </button>
     </div>
-    <div class="film-slice-meta" data-film-ink>
+    ${videos ? '' : `<div class="film-slice-meta" data-film-ink>
       <div><p class="film-slice-title"></p><p class="film-provenance"></p></div>
       <div class="film-slice-buttons film-slice-views" role="group" aria-label="选择图片取景" data-reader-managed>
-        ${[...viewNames].map(([id, name]) => `<button type="button" data-film-slice-view="${id}" aria-controls="film-slice-current" aria-pressed="false">${name}</button>`).join('')}
+        ${[...viewNames].map(([viewId, name]) => `<button type="button" data-film-slice-view="${viewId}" aria-controls="${id}" aria-pressed="false">${name}</button>`).join('')}
       </div>
-    </div>
+    </div>`}
     <div class="film-slice-navigation" data-film-ink>
-      <div class="film-slice-buttons" role="group" aria-label="图集播放" data-reader-managed>
-        <button type="button" data-film-slice-control="previous" disabled>上一张</button>
+      <div class="film-slice-buttons" role="group" aria-label="${videos ? '影片切换' : '图集播放'}" data-reader-managed>
+        <button type="button" data-film-slice-control="previous" disabled>上一${unit}</button>
         <button type="button" data-film-slice-control="play" aria-label="自动播放" disabled>播放</button>
-        <button type="button" data-film-slice-control="next" disabled>下一张</button>
+        <button type="button" data-film-slice-control="next" disabled>下一${unit}</button>
       </div>
-      <p class="film-slice-hint">${items.length > 1 ? '<span class="film-slice-wheel-hint">图上滚轮切图 · </span><span class="film-slice-touch-hint">左右滑动切图 · </span>' : ''}点图放大</p>
+      <p class="film-slice-hint">${items.length > 1 ? '<span class="film-slice-wheel-hint">滚轮切换 · </span><span class="film-slice-touch-hint">左右滑动切换 · </span>' : ''}${videos ? '点击封面播放' : '点图放大'}</p>
     </div>
     ${items.some(({ work }) => work.responsibilities?.length) ? '<p class="film-caption" data-film-ink data-reader-managed></p>' : ''}`;
   const media = body.querySelector<HTMLElement>('.film-slice-media')!;
   const button = media.querySelector<HTMLButtonElement>('.film-slice-button')!;
   const viewport = media.querySelector<HTMLElement>('.film-slice-viewport')!;
   const countLabel = article.querySelector<HTMLElement>('.film-slice-count')!;
-  const title = body.querySelector<HTMLElement>('.film-slice-title')!;
-  const provenance = body.querySelector<HTMLElement>('.film-provenance')!;
+  const title = body.querySelector<HTMLElement>('.film-slice-title');
+  const provenance = body.querySelector<HTMLElement>('.film-provenance');
   const responsibilities = body.querySelector<HTMLElement>('.film-caption');
-  const views = body.querySelector<HTMLElement>('.film-slice-views')!;
-  const viewButtons = [...views.querySelectorAll<HTMLButtonElement>('button')];
+  const views = body.querySelector<HTMLElement>('.film-slice-views');
+  const viewButtons = [...body.querySelectorAll<HTMLButtonElement>('[data-film-slice-view]')];
   const back = body.querySelector<HTMLButtonElement>('[data-film-slice-control="previous"]')!;
   const play = body.querySelector<HTMLButtonElement>('[data-film-slice-control="play"]')!;
   const next = body.querySelector<HTMLButtonElement>('[data-film-slice-control="next"]')!;
+  if (videos && items.length === 1) body.querySelector('.film-slice-navigation')!.remove();
   const main = article.closest('main')!;
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const listeners = new AbortController();
   const options = { signal: listeners.signal };
   const gesture = createWheelGesture();
-  const cards = items.map(({ work, framedViews }) => {
+  const cards = items.map(({ work, framedViews, durationSeconds }) => {
     const plane = document.createElement('span');
     plane.className = 'film-slice-card';
     plane.dataset.sliceWork = work.id;
     plane.dataset.sliceView = 'full';
     plane.hidden = true;
-    plane.innerHTML = '<span class="film-slice-frame"><img decoding="async" draggable="false"></span><span class="film-image-placeholder">载入中</span><span class="film-view-mark">↗</span>';
-    const image = plane.querySelector('img')!;
+    plane.innerHTML = '<span class="film-slice-frame"></span><span class="film-image-placeholder">载入中</span>';
+    const frame = plane.querySelector('.film-slice-frame')!;
+    const image = new Image();
+    image.decoding = 'async';image.draggable = false;
     image.alt = work.image.alt;image.width = work.image.width;image.height = work.image.height;
+    frame.append(image);
+    if (videos) {
+      plane.classList.add('film-video-card');
+      plane.insertAdjacentHTML('beforeend', `
+        <span class="film-video-copy">
+          <span class="film-video-info">AI 动画<span class="film-video-time"></span></span>
+          <span class="film-slice-title"></span>
+          <span class="film-video-play">播放影片</span>
+        </span>`);
+      plane.querySelector('.film-slice-title')!.textContent = work.title;
+      if (durationSeconds) {
+        const time = [Math.floor(durationSeconds / 60), durationSeconds % 60].map(n => String(n).padStart(2, '0'));
+        plane.querySelector('.film-video-time')!.textContent = time.join(':');
+      }
+    } else {
+      plane.insertAdjacentHTML('beforeend', '<span class="film-view-mark">↗</span>');
+    }
     viewport.append(plane);
-    return { work, framedViews, plane, image };
+    return { work, framedViews, plane, image, frame };
   });
 
   const total = cards.length;
@@ -86,6 +111,34 @@ export function createFilmGallery(
   const wantsPlay = () => multiple && (requestedPlay ?? !reduced.matches);
   const canBrowse = () => exposed && !covered;
 
+  // The card only loads a poster until hover. The viewer owns the full film.
+  let preview: HTMLVideoElement | undefined;
+  function releasePreview() {
+    if (!preview) return;
+    const clip = preview;
+    preview = undefined;
+    clip.pause();clip.removeAttribute('src');clip.load();clip.remove();
+  }
+
+  function syncPreview() {
+    if (!videos) return;
+    const src = items[current]!.previewSrc;
+    if (!src || !hovered || !canBrowse() || document.hidden || phase !== 'settled' || reduced.matches) {
+      releasePreview();return;
+    }
+    if (preview) return;
+    const clip = document.createElement('video');
+    preview = clip;
+    clip.muted = true;clip.playsInline = true;
+    const stop = () => { if (preview === clip) releasePreview(); };
+    clip.onended = stop;
+    clip.onerror = stop;
+    clip.onplaying = () => { clip.classList.add('is-playing'); };
+    cards[current]!.frame.append(clip);
+    clip.src = src;
+    void clip.play().catch(stop);
+  }
+
   function prepare(index: number) {
     const { image, plane, work } = cards[index]!;
     if (image.hasAttribute('src')) return;
@@ -104,11 +157,11 @@ export function createFilmGallery(
     back.setAttribute('aria-disabled', String(!canBrowse() || !multiple || current === 0));
     next.setAttribute('aria-disabled', String(!canBrowse() || !multiple || current === last));
     play.setAttribute('aria-disabled', String(!canBrowse() || !multiple));
-    const playLabel = wantsPlay() ? '暂停' : '播放';
+    const playLabel = videos ? (wantsPlay() ? '暂停轮播' : '自动轮播') : (wantsPlay() ? '暂停' : '播放');
     if (play.textContent !== playLabel) play.textContent = playLabel;
     play.setAttribute('aria-pressed', String(wantsPlay()));
     const card = cards[current]!;
-    views.setAttribute('aria-hidden', String(!card.framedViews));
+    views?.setAttribute('aria-hidden', String(!card.framedViews));
     for (const control of viewButtons) {
       control.disabled = disabled || !card.framedViews;
       control.setAttribute('aria-pressed', String(control.dataset.filmSliceView === card.plane.dataset.sliceView));
@@ -120,10 +173,10 @@ export function createFilmGallery(
     const { work } = cards[current]!;
     const count = (number: number) => String(number).padStart(2, '0');
     countLabel.textContent = `${count(current + 1)} / ${count(total)}`;
-    countLabel.setAttribute('aria-label', `第 ${current + 1} 张，共 ${total} 张`);
-    title.textContent = work.title;title.title = work.title;
-    provenance.textContent = workLabel(work);
-    button.setAttribute('aria-label', `查看《${work.title}》完整画面，${workLabel(work)}`);
+    countLabel.setAttribute('aria-label', `第 ${current + 1} ${unit}，共 ${total} ${unit}`);
+    if (title) { title.textContent = work.title;title.title = work.title; }
+    if (provenance) provenance.textContent = workLabel(work);
+    button.setAttribute('aria-label', videos ? `播放《${work.title}》` : `查看《${work.title}》完整画面，${workLabel(work)}`);
     if (responsibilities) {
       const description = work.responsibilities?.join(' / ') ?? '';
       if (responsibilities.textContent !== description) responsibilities.textContent = description;
@@ -134,6 +187,7 @@ export function createFilmGallery(
   function setPhase(nextPhase: Phase) {
     if (phase === nextPhase) return;
     phase = nextPhase;
+    syncPreview();
     media.dataset.slicePhase = phase;
     controls();
   }
@@ -251,6 +305,7 @@ export function createFilmGallery(
     const box = viewport.getBoundingClientRect();
     if (!reduced.matches && !covered && !document.hidden && box.width && box.height && !card.hidden) {
       // The fixed copy can finish its flight as the tour hides the departing article.
+      releasePreview();
       const plane = card.cloneNode(true) as HTMLElement;
       const start = getComputedStyle(card);
       const copy = document.createElement('span');
@@ -326,10 +381,10 @@ export function createFilmGallery(
   }, { ...options, passive: false });
 
   button.addEventListener('pointerenter', event => {
-    if (event.pointerType !== 'touch') { hovered = true;pauseAutomatic(); }
+    if (event.pointerType !== 'touch') { hovered = true;pauseAutomatic();syncPreview(); }
   }, options);
   button.addEventListener('pointerleave', event => {
-    if (event.pointerType !== 'touch') { hovered = false;clearWheel();schedulePlay(); }
+    if (event.pointerType !== 'touch') { hovered = false;clearWheel();schedulePlay();syncPreview(); }
   }, options);
   button.addEventListener('pointerdown', event => {
     if (event.pointerType !== 'touch' || !event.isPrimary) return;
@@ -362,7 +417,7 @@ export function createFilmGallery(
   button.addEventListener('pointercancel', endSwipe, options);
 
   button.addEventListener('click', event => {
-    if (canBrowse() && phase === 'settled' && (event.detail === 0 || performance.now() >= suppressClickUntil)) openImage(current, button);
+    if (canBrowse() && phase === 'settled' && (event.detail === 0 || performance.now() >= suppressClickUntil)) openItem(current, button);
   }, options);
   back.addEventListener('click', () => { step(-1); }, options);
   next.addEventListener('click', () => { step(1); }, options);
@@ -379,7 +434,7 @@ export function createFilmGallery(
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
     if ((event.key === 'ArrowLeft' && step(-1)) || (event.key === 'ArrowRight' && step(1))) event.preventDefault();
   }, options);
-  document.addEventListener('visibilitychange', () => { clearWheel();pauseAutomatic(); }, options);
+  document.addEventListener('visibilitychange', () => { clearWheel();pauseAutomatic();syncPreview(); }, options);
   reduced.addEventListener('change', () => {
     if (reduced.matches) {
       requestedPlay = false;
@@ -388,7 +443,7 @@ export function createFilmGallery(
       else if (exposed && (tween || scrub)) land(Math.round(position));
       else if (!exposed) setPhase('waiting');
     }
-    controls();schedulePlay();
+    controls();schedulePlay();syncPreview();
   }, options);
   const observer = new IntersectionObserver(syncFlow, { threshold: [0, .28, .6, 1] });
   observer.observe(viewport);
@@ -417,8 +472,8 @@ export function createFilmGallery(
         hovered = matchMedia('(any-hover: hover)').matches && button.matches(':hover');
         syncFlow();
       }
-      controls();pauseAutomatic();
+      controls();pauseAutomatic();syncPreview();
     },
-    dispose() { listeners.abort();observer.disconnect();exit?.remove();clearActivity(); },
+    dispose() { releasePreview();listeners.abort();observer.disconnect();exit?.remove();clearActivity(); },
   };
 }

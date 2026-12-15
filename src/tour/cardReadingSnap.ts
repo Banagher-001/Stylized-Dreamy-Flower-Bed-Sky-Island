@@ -1,7 +1,7 @@
 import { readingStations } from './reading';
-import { filmStations } from './filmReading';
+import { filmStations, hasVideoGallery } from './filmReading';
 
-const stations = [readingStations[2], filmStations[1]] as const;
+const stations = [readingStations[2], filmStations[1], ...(hasVideoGallery ? [filmStations[2]] : [])];
 const gestureGap = 180; // Same quiet interval as the tool rail and film gallery.
 
 /** Only vertical wheel input in the immersive tour can arm a reading stop. */
