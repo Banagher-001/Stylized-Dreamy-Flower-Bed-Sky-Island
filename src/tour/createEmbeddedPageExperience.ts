@@ -1,4 +1,5 @@
 import type { EmbeddedProjectState } from './projectContent';
+import { bindWaterCursor } from './waterCursor';
 
 const slowAfterMs = 12_000;
 
@@ -25,6 +26,7 @@ export interface EmbeddedPageOptions {
 const controlKeys = new Set(['Tab', 'Enter', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown']);
 
 function bindSceneInput(doc: Document, scrollContainer: string, signal: AbortSignal, interact: () => void) {
+  bindWaterCursor(doc, signal);
   const style = doc.createElement('style');
   // Scroll chaining happens inside the child document, including at its viewport edge.
   style.textContent = `html, body, ${scrollContainer} { overscroll-behavior: contain; }`;

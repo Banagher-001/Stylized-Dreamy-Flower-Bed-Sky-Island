@@ -2,6 +2,13 @@
 export type ParticleOrbStyle = 'particles' | 'particle-wave' | 'particle-flow' | 'particle-drops';
 export type OrbStyle = 'legacy' | 'lively' | ParticleOrbStyle;
 
+export const particleOrbColors = { body: '#537FB7', shade: '#243E73', light: '#D6EFFF' } as const;
+
+// Shared by the pond and pointer. Keep the sky reflection distinct from white foam.
+export const orbCel = {
+  shade: '#496390', body: '#607EAC', sky: '#98C4EC', light: '#CFEFFF', crest: '#FAFFFF',
+} as const;
+
 export const particleOrbWave = {
   primary: { amplitude: .032, period: 4, direction: [2.5, 2, -1.55] },
   secondary: { amplitude: .008, period: 2.6, direction: [-3.1, 1.2, 4.4] },

@@ -39,7 +39,12 @@ def check(page, origin):
 
     page.mouse.move(30, 320)
     page.mouse.wheel(0, 620)
-    settled(page, 5.95 + 620 / 900)
+    # This gesture crosses B3's reveal point when a video gallery is present.
+    if page.locator('[data-video-gallery]').count():
+        settled(page, 6.84)
+        assert page.locator('[data-video-gallery]').is_visible()
+    else:
+        settled(page, 5.95 + 620 / 900)
     page.mouse.wheel(0, -5400)
     settled(page, 5.95)
     page.wait_for_timeout(250)

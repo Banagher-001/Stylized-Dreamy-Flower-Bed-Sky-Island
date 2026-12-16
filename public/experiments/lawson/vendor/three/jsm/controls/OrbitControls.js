@@ -492,9 +492,9 @@ class OrbitControls extends EventDispatcher {
 
 		}
 
-		function getZoomScale( delta ) {
+		function getZoomScale( delta, pixelsPerStep = 100 * Math.max( 1, Math.floor( window.devicePixelRatio ) ) ) {
 
-			const normalized_delta = Math.abs( delta ) / ( 100 * ( window.devicePixelRatio | 0 ) );
+			const normalized_delta = Math.abs( delta ) / pixelsPerStep;
 			return Math.pow( 0.95, scope.zoomSpeed * normalized_delta );
 
 		}
@@ -732,13 +732,19 @@ class OrbitControls extends EventDispatcher {
 
 			updateZoomParameters( event.clientX, event.clientY );
 
-			if ( event.deltaY < 0 ) {
+			// LAWSON: wheel deltas are in CSS pixels, lines or pages, independent of display density.
+			// Half the usual sensitivity, with at most about 3% travel per event.
+			const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? scope.domElement.clientHeight : 1;
+			const delta = MathUtils.clamp( event.deltaY * unit, - 120, 120 );
+			const zoomScale = getZoomScale( delta, 200 );
 
-				dollyIn( getZoomScale( event.deltaY ) );
+			if ( delta < 0 ) {
 
-			} else if ( event.deltaY > 0 ) {
+				dollyIn( zoomScale );
 
-				dollyOut( getZoomScale( event.deltaY ) );
+			} else if ( delta > 0 ) {
+
+				dollyOut( zoomScale );
 
 			}
 

@@ -1,8 +1,10 @@
 import { BufferGeometry, Color, Float32BufferAttribute, Matrix3, Points, ShaderMaterial, Vector2, Vector3, Vector4 } from 'three';
 import { sampleOrbPose } from '../animation/orbMotion';
+import { orbitingBeads, sampleOrbBead } from '../animation/orbBeads';
 import { samplePeriodicPhase } from '../animation/orbSurface';
 import { lightingConfig } from '../config/lighting';
-import { orbConfig, particleOrbFlow, particleOrbWave, type ParticleOrbStyle } from '../config/orb';
+import { layoutConfig } from '../config/layout';
+import { orbCel, orbConfig, particleOrbColors, particleOrbFlow, particleOrbWave, type ParticleOrbStyle } from '../config/orb';
 
 const shellCount = 1700;
 const interiorCount = Math.round(shellCount * .18);
@@ -12,13 +14,15 @@ const goldenAngle = Math.PI * (3 - Math.sqrt(5));
 const shellRadius = orbConfig.radius - .013;
 const minimumPointSize = 1.30;
 const diameter = [.043, .055] as const;
-const colors = { body: '#537FB7', shade: '#243E73', light: '#D6EFFF' } as const;
 
 /** Rest positions stay in local space so the same radial field can be sampled each frame. */
 export function createParticleOrb(style: ParticleOrbStyle) {
   const waves = style !== 'particles';
   const flow = style === 'particle-flow' || style === 'particle-drops';
-  const count = shellCount + interiorCount;
+  const cel = style === 'particle-drops';
+  const colors = cel ? orbCel : particleOrbColors;
+  const orbits = cel ? orbitingBeads.map(() => new Vector3()) : [];
+  const count = shellCount + interiorCount + orbits.length;
   const positions = new Float32Array(count * 3);
   const directions = new Float32Array(count * 3);
   const layers = new Float32Array(count);
@@ -48,6 +52,13 @@ export function createParticleOrb(style: ParticleOrbStyle) {
   }
   fillLayer(0, shellCount, false);
   fillLayer(shellCount, interiorCount, true);
+  // A bead is a shaded point in the same depth buffer and draw as the shell.
+  // Its center moves via a uniform, keeping the particle buffers immutable.
+  orbits.forEach((_, index) => {
+    const id = shellCount + interiorCount + index;
+    layers[id] = 2 + index;
+    diameters[id] = orbitingBeads[index]!.radius * 2;
+  });
 
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
@@ -62,6 +73,12 @@ export function createParticleOrb(style: ParticleOrbStyle) {
   const maximumDisplacement = waves ? primary.amplitude + secondary.amplitude : 0;
   geometry.boundingSphere!.radius += diameter[1] / 2 + maximumDisplacement;
   geometry.boundingBox!.expandByScalar(maximumDisplacement);
+  if (cel) {
+    // Include the largest tilted orbit, its bob and the bead's own radius.
+    geometry.boundingSphere!.radius = .72;
+    geometry.boundingBox!.min.setScalar(-.72);
+    geometry.boundingBox!.max.setScalar(.72);
+  }
   const wavePhase = waves ? new Vector2() : undefined;
   let flowBasis: Matrix3 | undefined;
   if (flow) {
@@ -73,11 +90,11 @@ export function createParticleOrb(style: ParticleOrbStyle) {
 
   const material = new ShaderMaterial({
     name: 'courtyard-particle-orb',
-    transparent: true,
+    transparent: !cel,
     depthTest: true,
-    depthWrite: false,
+    depthWrite: cel,
     toneMapped: false,
-    defines: { ...(waves && { ORB_WAVE: 1 }), ...(flow && { ORB_FLOW: 1 }) },
+    defines: { ...(waves && { ORB_WAVE: 1 }), ...(flow && { ORB_FLOW: 1 }), ...(cel && { ORB_BEADS: orbits.length }) },
     uniforms: {
       uSampleHeight: { value: 1 },
       uMinimumPointSize: { value: minimumPointSize },
@@ -85,6 +102,10 @@ export function createParticleOrb(style: ParticleOrbStyle) {
       uBody: { value: new Color(colors.body) },
       uShade: { value: new Color(colors.shade) },
       uLight: { value: new Color(colors.light) },
+      ...(cel && {
+        uBeads: { value: orbits },
+        uSky: { value: new Color(orbCel.sky) },
+      }),
       ...(wavePhase && {
         uWavePhase: { value: wavePhase },
         uPrimaryWave: { value: new Vector4(...primary.direction, primary.amplitude) },
@@ -99,7 +120,7 @@ export function createParticleOrb(style: ParticleOrbStyle) {
         uFlowFrontPhase: { value: samplePeriodicPhase(particleOrbFlow.frontTime, primary.period) },
         uFlowCrestWidth: { value: new Vector2(...particleOrbFlow.crestWidth) },
         uFlowBackWeight: { value: particleOrbFlow.backWeight },
-        uFlowLight: { value: new Color(particleOrbFlow.colors.crest) },
+        uFlowLight: { value: new Color(cel ? orbCel.crest : particleOrbFlow.colors.crest) },
         uFlowShade: { value: new Color(particleOrbFlow.colors.shade) },
       }),
     },
@@ -115,6 +136,11 @@ export function createParticleOrb(style: ParticleOrbStyle) {
       uniform vec3 uLight;
       varying vec3 vColor;
       varying float vOpacity;
+      #ifdef ORB_BEADS
+        uniform vec3 uBeads[ORB_BEADS];
+        uniform vec3 uSky;
+        varying float vBead;
+      #endif
 
       #ifdef ORB_WAVE
         uniform vec2 uWavePhase;
@@ -143,7 +169,7 @@ export function createParticleOrb(style: ParticleOrbStyle) {
         uniform vec3 uFlowLight;
         uniform vec3 uFlowShade;
 
-        vec3 colorOrbFlow(vec3 water, vec3 direction, float facing, float lift, float layer) {
+        vec2 sampleOrbFlow(vec3 direction, float facing, float lift, float layer) {
           vec3 orbit = uFlowBasis * direction;
           vec2 around = orbit.xy * inversesqrt(max(dot(orbit.xy, orbit.xy), 0.000001));
           float across = orbit.z - uFlowOffset;
@@ -159,69 +185,126 @@ export function createParticleOrb(style: ParticleOrbStyle) {
           float surface = mix(1.0, .14, layer);
           float strength = lengthMask * visibility * surface;
           float liftLight = mix(.58, 1.0, smoothstep(-.028, .030, lift));
-          return mix(mix(water, uFlowShade, .36 * strength * trough),
-                     uFlowLight, .97 * strength * crest * liftLight);
+          return vec2(.36 * strength * trough, .97 * strength * crest * liftLight);
         }
       #endif
 
       void main() {
+        float pointSize = .5 * abs(projectionMatrix[1][1]) * uSampleHeight * orbDiameter;
+        #ifdef ORB_BEADS
+          vBead = step(2., orbLayer);
+          if (vBead > .5) {
+            vec3 center = uBeads[int(orbLayer) - 2];
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(center, 1.);
+            gl_PointSize = max(pointSize, max(2., 25. * orbDiameter));
+            vOpacity = 1.;
+            vColor = uBody;
+            return;
+          }
+        #endif
         vec3 direction = normalize(mat3(modelMatrix) * orbDirection);
         vec3 viewDirection = normalize(normalMatrix * orbDirection);
         float facing = viewDirection.z;
-        float front = smoothstep(-.52, .76, facing);
-        float sun = max(dot(direction, uSunDirection), 0.0);
-        float rim = 1.0 - smoothstep(.34, .65, abs(facing));
-        vec3 blue = mix(uShade, uBody, .18 + .64 * front + .16 * sun);
-        vec3 viewLight = mat3(viewMatrix) * uSunDirection;
-        vec3 halfDirection = normalize(viewLight + vec3(0.0, 0.0, 1.0));
-        float directGleam = smoothstep(.91, .998, dot(viewDirection, halfDirection));
-        float rimGleam = rim * pow(sun, 3.0);
-        float gleam = min(.94 * directGleam + .28 * rimGleam, 1.0);
-        #ifdef ORB_FLOW
-          gleam *= .42;
-        #endif
-        vColor = mix(blue, uLight, gleam * mix(1.0, .35, orbLayer));
-        vOpacity = (.15 + .74 * front + .13 * rim) * mix(1.0, .24, orbLayer);
         vec3 localPosition = position;
         #ifdef ORB_WAVE
           localPosition = displaceOrbPoint(position, orbDirection, orbLayer);
         #endif
         #ifdef ORB_FLOW
           float lift = dot(localPosition - position, orbDirection);
-          vColor = colorOrbFlow(vColor, orbDirection, facing, lift, orbLayer);
+          vec2 band = sampleOrbFlow(orbDirection, facing, lift, orbLayer);
         #endif
-        // Backlit droplets trace a broken Fresnel rim around a deeper blue core.
-        vec2 phase = vec2(0.);
-        #ifdef ORB_WAVE
-          phase = uWavePhase;
+        #ifdef ORB_BEADS
+          // Quantize the sky reflection, travelling crest and irregular rim.
+          // Depth selects the frontmost particle instead of averaging both faces.
+          float bend = sin(dot(orbDirection, vec3(-4., 9., 5.)) - uWavePhase.x);
+          float facet = sin(dot(orbDirection, vec3(13., 6., -12.)) + uWavePhase.y + bend * 1.7);
+          float sky = viewDirection.y + .105 * bend + .058 * facet + lift * 1.5;
+          float sun = dot(direction, uSunDirection);
+          float edge = .515 - .086 * viewDirection.y + .047 * facet + .064 * bend;
+          vColor = sky < -.50 || band.x > .19 ? uShade : uBody;
+          if (sky > .28) vColor = uSky;
+          if (sky > .61 || band.y > .25) vColor = uLight;
+          vec2 sparkle = viewDirection.xy - vec2(.29 + .12 * sin(uWavePhase.y), .08 + .08 * cos(uWavePhase.x));
+          if (facing < edge || band.y > .52 || (sun > .94 && sky > .24)
+              || length(sparkle) < .078 || length(sparkle - vec2(.18, .06)) < .051
+              || (facet > .91 && bend > .49 && sky > .04)) vColor = uFlowLight;
+          if (orbLayer > .5) vColor = uBody;
+          vOpacity = 1.;
+        #else
+          float front = smoothstep(-.52, .76, facing);
+          float sun = max(dot(direction, uSunDirection), 0.0);
+          float rim = 1.0 - smoothstep(.34, .65, abs(facing));
+          vec3 blue = mix(uShade, uBody, .18 + .64 * front + .16 * sun);
+          vec3 viewLight = mat3(viewMatrix) * uSunDirection;
+          vec3 halfDirection = normalize(viewLight + vec3(0.0, 0.0, 1.0));
+          float directGleam = smoothstep(.91, .998, dot(viewDirection, halfDirection));
+          float rimGleam = rim * pow(sun, 3.0);
+          float gleam = min(.94 * directGleam + .28 * rimGleam, 1.0);
+          #ifdef ORB_FLOW
+            gleam *= .42;
+          #endif
+          vColor = mix(blue, uLight, gleam * mix(1.0, .35, orbLayer));
+          vOpacity = (.15 + .74 * front + .13 * rim) * mix(1.0, .24, orbLayer);
+          #ifdef ORB_FLOW
+            vColor = mix(mix(vColor, uFlowShade, band.x), uFlowLight, band.y);
+          #endif
+          // Backlit droplets trace a broken Fresnel rim around a deeper blue core.
+          vec2 phase = vec2(0.);
+          #ifdef ORB_WAVE
+            phase = uWavePhase;
+          #endif
+          float bend = sin(dot(orbDirection, vec3(-4., 11., 6.)) - phase.x);
+          float facet = sin(dot(orbDirection, vec3(16., 8., -14.)) + phase.y + bend * 2.);
+          float edge = 1.0 - smoothstep(.30, .52, abs(facing) + facet * .13);
+          float glint = smoothstep(.86, .99, facet) * smoothstep(-.31, .48, bend) * smoothstep(.56, .77, facing)
+            * smoothstep(.66, .91, dot(viewDirection, halfDirection));
+          float sky = smoothstep(.06, .55, viewDirection.y + .12 * facet);
+          vColor = mix(vColor, uLight, sky * .40);
+          float flare = max(edge * (.97 - .18 * viewDirection.y + facet * .28), glint);
+          vColor = mix(vColor, vec3(.94, 1., 1.), clamp(flare, 0., 1.) * (1. - orbLayer));
         #endif
-        float bend = sin(dot(orbDirection, vec3(-4., 11., 6.)) - phase.x);
-        float facet = sin(dot(orbDirection, vec3(16., 8., -14.)) + phase.y + bend * 2.);
-        float edge = 1.0 - smoothstep(.30, .52, abs(facing) + facet * .13);
-        float glint = smoothstep(.86, .99, facet) * smoothstep(-.31, .48, bend) * smoothstep(.56, .77, facing)
-          * smoothstep(.66, .91, dot(viewDirection, halfDirection));
-        float sky = smoothstep(.06, .55, viewDirection.y + .12 * facet);
-        vColor = mix(vColor, uLight, sky * .40);
-        float flare = max(edge * (.97 - .18 * viewDirection.y + facet * .28), glint);
-        vColor = mix(vColor, vec3(.94, 1., 1.), clamp(flare, 0., 1.) * (1. - orbLayer));
         gl_Position = projectionMatrix * modelViewMatrix * vec4(localPosition, 1.0);
-        gl_PointSize = max(uMinimumPointSize, .5 * abs(projectionMatrix[1][1]) * uSampleHeight * orbDiameter);
+        gl_PointSize = max(uMinimumPointSize, pointSize);
       }
     `,
     fragmentShader: /* glsl */`
       varying vec3 vColor;
       varying float vOpacity;
+      #ifdef ORB_BEADS
+        varying float vBead;
+        uniform vec3 uSky;
+        uniform vec3 uShade;
+        uniform vec3 uFlowLight;
+      #endif
       void main() {
-        float distanceToCenter = length(2.0 * gl_PointCoord - 1.0);
-        float coverage = 1.0 - smoothstep(.60, 1.0, distanceToCenter);
-        if (coverage < .015) discard;
-        gl_FragColor = vec4(vColor, vOpacity * coverage);
+        #ifdef ORB_BEADS
+          vec2 uv = 2. * gl_PointCoord - 1.;
+          float r2 = dot(uv, uv);
+          if (r2 > 1.) discard;
+          vec3 color = vColor;
+          if (vBead > .5) {
+            // Reconstruct the tiny sphere's normal; no texture or extra mesh.
+            vec3 n = vec3(uv.x, -uv.y, sqrt(1. - r2));
+            if (n.y < -.24) color = uShade;
+            if (n.y > .26) color = uSky;
+            if (n.z < .66 - .10 * n.y || dot(n, vec3(.36, .52, .77)) > .93) color = uFlowLight;
+          }
+          gl_FragColor = vec4(color, 1.);
+        #else
+          float distanceToCenter = length(2.0 * gl_PointCoord - 1.0);
+          float coverage = 1.0 - smoothstep(.60, 1.0, distanceToCenter);
+          if (coverage < .015) discard;
+          gl_FragColor = vec4(vColor, vOpacity * coverage);
+        #endif
         #include <colorspace_fragment>
       }
     `,
   });
 
   const object = new Points(geometry, material);
+  const up = new Vector3(0, 1, 0);
+  // Keep the orbit fixed in world space at the water stop's azimuth.
+  const orbitYaw = Math.atan2(2.2, 7.5) - layoutConfig.fountain.rotationY;
   object.name = 'fountain-water-crown';
   object.position.y = centerY;
   // Size against the active surface so the orthographic cameras agree in pixel and native modes.
@@ -239,6 +322,7 @@ export function createParticleOrb(style: ParticleOrbStyle) {
       referenceTime,
       shellCount,
       interiorCount,
+      ...(cel && { orbitingBeads: orbits.length }),
       vertices: count,
       triangles: 0,
       shellRadius,
@@ -252,6 +336,11 @@ export function createParticleOrb(style: ParticleOrbStyle) {
     },
     update(time: number) {
       wavePhase?.set(samplePeriodicPhase(time, primary.period), samplePeriodicPhase(time, secondary.period));
+      for (let i = 0; i < orbits.length; i++) {
+        const point = orbits[i]!;
+        sampleOrbBead(orbitingBeads[i]!, time, point);
+        point.applyAxisAngle(up, orbitYaw);
+      }
       return bottomY;
     },
     dispose() {

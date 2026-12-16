@@ -36,6 +36,8 @@ import type { ReadingCapacity, ReadingPosition } from './createReadingLayout';
 import { createAutoGuide } from './autoGuide';
 import type { GuideSnapshot, GuideStop } from './autoGuide';
 import { createBirdVisibility } from './birdVisibility';
+import { bindWaterCursor } from './waterCursor';
+import './journal.css';
 
 for (const [key, color] of Object.entries(pagePalette)) document.documentElement.style.setProperty(`--color-${key}`, color);
 const app = document.querySelector<HTMLDivElement>('#app');
@@ -91,6 +93,7 @@ app.querySelector<HTMLAnchorElement>('#tour-reference')!.href = reference.href;
 const presentation = createTourPresentation(app, debug);
 const listenerController = new AbortController();
 const eventOptions = { signal: listenerController.signal };
+bindWaterCursor(document, listenerController.signal);
 const spacer = app.querySelector<HTMLElement>('#tour-scroll-space')!;
 const viewportProbe = app.querySelector<HTMLElement>('#tour-viewport-probe')!;
 const footer = app.querySelector<HTMLElement>('.tour-footer')!;
