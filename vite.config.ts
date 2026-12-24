@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type HtmlTagDescriptor } from 'vite';
 
 export default defineConfig({
   base: './',
@@ -18,10 +18,17 @@ export default defineConfig({
           for (const dep of chunk.imports) if (bundle[dep]) modules.add(dep);
         }
       }
-      return [...modules].map(fileName => ({
+      const links: HtmlTagDescriptor[] = [...modules].map(fileName => ({
         tag: 'link',
         attrs: { rel: 'modulepreload', crossorigin: '', href: './' + fileName },
       }));
+      for (const css of tour.viteMetadata?.importedCss ?? []) {
+        links.push({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'style', crossorigin: '', href: './' + css },
+        });
+      }
+      return links;
     },
   }],
   build: {
