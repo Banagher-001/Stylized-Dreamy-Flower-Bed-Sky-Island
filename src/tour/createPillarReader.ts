@@ -7,6 +7,7 @@ import type { AboutStationId } from './about-refresh/types';
 import './about-refresh/host.css';
 
 interface AboutHost {
+  orbPosition(target: Vector3): Vector3 | undefined;
   interaction(): void;
   layoutChanged(): void;
   continue(): void;
@@ -51,6 +52,13 @@ export function createPillarReader(app: HTMLElement, host: HTMLElement, inscript
     section.setAttribute('aria-labelledby', title.id);
   }
   const point = new Vector3();
+  // Resolve once when the entrance starts, after the camera has settled.
+  function projectOrb() {
+    if (!lastCamera || !lifecycle?.orbPosition(point)) return;
+    const bounds = host.getBoundingClientRect();
+    point.project(lastCamera);
+    return { x: bounds.left + (1 + point.x) * bounds.width / 2, y: bounds.top + (1 - point.y) * bounds.height / 2 };
+  }
 
   function openOverview() {
     if (disposed || overview) return;
@@ -150,6 +158,7 @@ export function createPillarReader(app: HTMLElement, host: HTMLElement, inscript
     // A station arriving from A2 may only acquire real dimensions after place().
     if (!measuring) view.presentToolsDeparture(departureContext());
     if (!measuring) view.presentToolsEntrance({
+      projectOrb,
       active: reading?.station.id === 'A3' && reading.phase !== 'leave',
       enabled: !reducedMotion && panel.dataset.largeText !== 'true' && innerWidth >= 1180 && panel.dataset.fits === 'true',
       revealed: state.body >= .999 && state.title >= .999 && reading?.phase === 'read' && host.dataset.cameraState === 'settled' && main.dataset.layoutReady === 'true',

@@ -74,14 +74,24 @@ export function createFilmGallery(
     frame.append(image);
     if (videos) {
       plane.classList.add('film-video-card');
+      const episodes = work.video?.episodes;
+      if (episodes) {
+        plane.dataset.frame = work.image.width > work.image.height ? 'landscape' : 'portrait';
+        if (work.image.width < work.image.height) {
+          const backdrop = new URL('backdrop.webp', new URL(work.image.src, document.baseURI));
+          plane.style.setProperty('--film-cover', `url("${backdrop.href}")`);
+        }
+      }
       plane.insertAdjacentHTML('beforeend', `
         <span class="film-video-copy">
           <span class="film-video-info">AI 动画<span class="film-video-time"></span></span>
           <span class="film-slice-title"></span>
-          <span class="film-video-play">播放影片</span>
+          <span class="film-video-play">${episodes ? '播放选集' : '播放影片'}</span>
         </span>`);
       plane.querySelector('.film-slice-title')!.textContent = work.title;
-      if (durationSeconds) {
+      if (episodes) {
+        plane.querySelector('.film-video-time')!.textContent = `${episodes.length} 条`;
+      } else if (durationSeconds) {
         const time = [Math.floor(durationSeconds / 60), durationSeconds % 60].map(n => String(n).padStart(2, '0'));
         plane.querySelector('.film-video-time')!.textContent = time.join(':');
       }

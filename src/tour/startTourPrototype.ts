@@ -103,6 +103,7 @@ let experimentMagic: ReturnType<typeof createPillarMagic>;
 let mediaViewer: ReturnType<typeof createMediaViewer>;
 let projectViewer: ReturnType<typeof createProjectViewer>;
 const reader = createPillarReader(app, host, (id) => magic?.getAnchor(id), {
+  orbPosition(target) { return world.scene.getObjectByName('fountain-water-crown')?.getWorldPosition(target); },
   interaction() { guide?.stop('已交还阅读操作，可从当前位置继续导览。'); },
   layoutChanged() { queueMicrotask(() => { if (!disposed) readingLayout?.contentChanged(); }); },
   entranceChanged() { queueMicrotask(() => { if (!disposed) { guide?.poke();if (view && !loopRequested) view.renderOnce(); } }); },

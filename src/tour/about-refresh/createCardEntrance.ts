@@ -5,20 +5,14 @@ import type { CardEntranceContext } from './types';
 import './cardEntrance.css';
 
 type Phase = 'waiting' | 'preparing' | 'playing' | 'ready' | 'cancelled' | 'disposed';
-interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; }
+interface Pose { x: number; y: number; z: number; pitch: number; yaw: number; roll: number; opacity: number; }
 interface Flight {
-  view: ToolCardView; slot: HTMLElement; x: number; y: number; z: number;
-  pitch: number; yaw: number; roll: number; delay: number; duration: number;
+  view: ToolCardView; slot: HTMLElement; index: number;
+  originX: number; originY: number; fanX: number; fanY: number;
   originalStyle: string | null; originalSlotStyle: string | null; pose: Pose;
 }
-const timing = { anticipation: 150, settled: 2000, total: 2350, hold: 350, resourceWait: 1200, stable: 120, visible: 100, interrupt: 140 } as const;
-const choreography = [
-  { side: -1, vertical: -1, z: -480, pitch: -14, yaw: 65, roll: -8, delay: 150, duration: 1050 },
-  { side: 1, vertical: -1, z: -650, pitch: 12, yaw: -118, roll: 9, delay: 300, duration: 1100 },
-  { side: -1, vertical: 1, z: -420, pitch: 16, yaw: 75, roll: -7, delay: 450, duration: 1150 },
-  { side: 1, vertical: 1, z: -580, pitch: -12, yaw: -125, roll: 8, delay: 600, duration: 1150 },
-] as const;
-const rest: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 };
+const timing = { anticipation: 100, landing: 1150, settled: 1450, total: 1800, resourceWait: 1200, stable: 120, visible: 100, interrupt: 140 } as const;
+const rest: Pose = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0, opacity: 1 };
 const smooth = (value: number) => { const t = clamp(value, 0, 1);return t * t * (3 - 2 * t); };
 
 /** Four original cards, one temporary visual stage; input ownership stays separate. */
@@ -132,15 +126,46 @@ export function createCardEntrance(options: {
   function pose(flight: Flight, value: Pose, glow = 0) {
     flight.pose = value;const card = flight.view.element;
     card.style.setProperty('--ar-card-x', `${value.x}px`);card.style.setProperty('--ar-card-y', `${value.y}px`);card.style.setProperty('--ar-card-z', `${value.z}px`);
-    card.style.setProperty('--ar-entry-glow',String(glow));flight.view.setPose(value);
+    card.style.opacity = String(value.opacity);
+    card.style.setProperty('--ar-entry-glow', String(glow));
+    flight.view.setPose(value);
   }
+
+  // Lift together, fan out around the orb, then deal into the real rail slots.
   function paint(flight: Flight, elapsed: number) {
-    const local = elapsed-flight.delay, t = clamp(local/flight.duration,0,1), travel = smooth(t);
-    const turn = smooth((t-.12)/.88), arc = Math.sin(Math.PI*t);
-    const settling = clamp((local-flight.duration)/250,0,1);
-    const bounce = local >= flight.duration ? Math.sin(Math.PI*settling)*(1-settling) : 0;
-    pose(flight,{ x:flight.x*(1-travel),y:flight.y*(1-travel)-20*arc-6*bounce,z:flight.z*(1-travel)+8*arc,
-      pitch:flight.pitch*(1-turn)+1.2*bounce,yaw:flight.yaw*(1-turn),roll:flight.roll*(1-turn)-1.0*bounce },local>=flight.duration ? Math.sin(Math.PI*settling)*.65 : 0);
+    const i = flight.index, k = i - (initialEntryIds.length - 1) / 2;
+    const local = elapsed - timing.anticipation - i * 17;
+    const rise = 1 - (1 - clamp(local / 410, 0, 1)) ** 3;
+    const fan = smooth((local - 130) / 390);
+    const land = smooth((elapsed - 590 - i * 48) / 640);
+    const arc = Math.sin(Math.PI * land);
+    const settle = Math.sin(Math.PI * clamp((elapsed - 1150 - i * 48) / 155, 0, 1));
+    const scale = .16 + .56 * rise + .08 * fan + .2 * land + .05 * arc;
+    // Individual perspectives keep the stack ordered even when two faces overlap.
+    pose(flight, {
+      x: (flight.originX + flight.fanX * fan) * (1 - land),
+      y: (flight.originY * (1 - rise) + flight.fanY * rise) * (1 - land) - 15 * arc + 3 * settle,
+      z: 1100 * (1 - 1 / scale),
+      pitch: 44 * (1 - rise) - 7 * arc,
+      yaw: -k * 10 * (1 - land),
+      roll: (-7 * (1 - fan) + k * (3 + 11 * fan)) * (1 - land) - k * 2.6 * arc,
+      opacity: smooth(local / 135),
+    }, arc * .85);
+  }
+
+  function addRipple(x: number, y: number) {
+    const source = element('div', 'ar-orb-pulse');
+    source.setAttribute('aria-hidden', 'true');
+    Object.assign(source.style, { left: x + 'px', top: y + 'px' });
+    stage!.append(source);
+    for (let i = 0; i < 18; i++) {
+      const spark = element('i', 'ar-orb-spark');
+      const angle = i * 2.4;
+      spark.style.setProperty('--dx', Math.cos(angle) * (180 + (i % 5) * 62) + 'px');
+      spark.style.setProperty('--dy', -106 + Math.sin(angle) * 149 + 'px');
+      spark.style.animationDelay = (90 + i * 14) + 'ms';
+      source.append(spark);
+    }
   }
   function begin(now: number) {
     railBox = rail.getBoundingClientRect();
@@ -151,32 +176,43 @@ export function createCardEntrance(options: {
     foregroundStyle = foreground.getAttribute('style');foreground.dataset.flightWindow = 'true';
     Object.assign(foreground.style,{position:'fixed',left:'0px',top:`${safeTop}px`,width:`${innerWidth}px`,height:`${safeBottom-safeTop}px`});
     stage = element('div','ar-flight-stage');foreground.append(stage);stageBox = stage.getBoundingClientRect();
-    stage.style.perspectiveOrigin = `${railBox.left+railBox.width/2-stageBox.left}px ${railBox.top+railBox.height/2-stageBox.top}px`;
+    const orb = context.projectOrb?.();
+    const centerX = railBox.left + railBox.width / 2;
+    const centerY = railBox.top + railBox.height / 2;
+    const sourceX = clamp(orb?.x ?? centerX, railBox.left + 60, railBox.right - 60);
+    const sourceY = clamp(orb?.y ?? centerY + 85, safeTop + 42, safeBottom - 42);
+    addRipple(sourceX - stageBox.left, sourceY - stageBox.top);
     const targets = initialEntryIds.map(id => ({ view:views.get(id)!,slot:rail.querySelector<HTMLElement>(`[data-card-id="${id}"]`)!,rect:views.get(id)!.element.getBoundingClientRect() }));
     for (const [i,{ view,slot,rect }] of targets.entries()) {
-      const config=choreography[i]!,card=view.element;
-      const flight:Flight={view,slot,...config,x:0,y:config.vertical*Math.min(54,railBox.height*.14),originalStyle:card.getAttribute('style'),originalSlotStyle:slot.getAttribute('style'),pose:{...rest}};
-      flights.push(flight);slot.style.height=`${rect.height}px`;
-      const sigil=element('span','ar-entry-sigil','✧');sigil.setAttribute('aria-hidden','true');
-      Object.assign(sigil.style,{left:`${rect.left+rect.width/2-stageBox.left}px`,top:`${rect.top+rect.height/2-stageBox.top}px`});stage.append(sigil);
-      Object.assign(card.style,{left:`${rect.left-stageBox.left}px`,top:`${rect.top-stageBox.top}px`,width:`${rect.width}px`,height:`${rect.height}px`});stage.append(card);
-      paint(flight,0);
-      const edge=()=>{const faces=view.measure().faces;return config.side<0?Math.max(...faces.map(r=>r.right)):Math.min(...faces.map(r=>r.left));};
-      const goal=config.side<0?-42:innerWidth+42;
-      for(let n=0;n<2;n++) {
-        const before=edge();flight.x+=100;paint(flight,0);const slope=(edge()-before)/100;
-        if(!Number.isFinite(slope)||Math.abs(slope)<.1)throw new Error('Unprojectable entrance');
-        flight.x+=(goal-edge())/slope;paint(flight,0);
-      }
+      const card = view.element, k = i - (targets.length - 1) / 2;
+      const flight: Flight = {
+        view, slot, index: i,
+        originX: sourceX - rect.left - rect.width / 2,
+        originY: sourceY - rect.top - rect.height / 2,
+        fanX: k * Math.min(rect.width * .54, railBox.width * .15),
+        fanY: centerY - rect.top - rect.height / 2 + k * k * 15 - 22,
+        originalStyle: card.getAttribute('style'), originalSlotStyle: slot.getAttribute('style'), pose: { ...rest },
+      };
+      flights.push(flight);
+      slot.style.height = rect.height + 'px';
+      card.style.setProperty('--ar-glint-delay', (590 + i * 70) + 'ms');
+      Object.assign(card.style, {
+        left: (rect.left - stageBox.left) + 'px', top: (rect.top - stageBox.top) + 'px',
+        width: rect.width + 'px', height: rect.height + 'px', zIndex: String(targets.length - i),
+      });
+      stage.append(card);
+      paint(flight, 0);
     }
     started=now;attempts++;visibleSince=0;windowAt(0,innerWidth);frozenLayout=layoutKey();
+    root.dataset.entranceProgress = '0';
     root.dataset.entranceStartedAt=String(now);root.dataset.entranceDuration=String(timing.total);root.dataset.entranceIds=initialEntryIds.join(',');
     root.dataset.entranceAttempts=String(attempts);root.dataset.entranceSubphase='anticipation';publish('playing');schedule();
   }
   function observeVisible(now:number) {
     if(handled)return;
     const visible=flights.some(f=>{
-      const face=f.view.element.querySelector<HTMLElement>(Math.abs(f.pose.yaw)>90?'.ar-card-back':'.ar-card-front')!.getBoundingClientRect();
+      if (f.pose.opacity < .5) return false;
+      const face=f.view.element.querySelector<HTMLElement>('.ar-card-front')!.getBoundingClientRect();
       return Math.max(0,Math.min(clipRight,face.right)-Math.max(clipLeft,face.left))*Math.max(0,Math.min(safeBottom,face.bottom)-Math.max(safeTop,face.top))>=2500;
     });
     if(!visible){visibleSince=0;return;}
@@ -204,19 +240,20 @@ export function createCardEntrance(options: {
     if(layoutKey()!==frozenLayout){cancel('layout-changed');return;}
     if(interruption&&railBox) {
       const t=smooth((performance.now()-interruption.start)/timing.interrupt);
-      flights.forEach((f,i)=>{const p=interruption!.poses[i]!;pose(f,{x:p.x*(1-t),y:p.y*(1-t),z:p.z*(1-t),pitch:p.pitch*(1-t),yaw:p.yaw*(1-t),roll:p.roll*(1-t)});});
+      flights.forEach((f,i)=>{const p=interruption!.poses[i]!;pose(f,{x:p.x*(1-t),y:p.y*(1-t),z:p.z*(1-t),pitch:p.pitch*(1-t),yaw:p.yaw*(1-t),roll:p.roll*(1-t),opacity:p.opacity+(1-p.opacity)*t});});
       windowAt(interruption.left+(railBox.left-interruption.left)*t,interruption.right+(railBox.right-interruption.right)*t);
       if(t>=1){finish(interruption.reason,true);return;}schedule();return;
     }
     const elapsed=now-started;
     if(elapsed>3600){finish('time-fallback');return;}
     for(const flight of flights)paint(flight,elapsed);
-    const crop=smooth((elapsed-1750)/250);windowAt(railBox!.left*crop,innerWidth+(railBox!.right-innerWidth)*crop);
-    stage!.style.setProperty('--ar-sigil-opacity',String(Math.max(0,Math.sin(Math.PI*clamp(elapsed/450,0,1)))*.75));
+    // Clip while the cards are still together, before the last one meets the rail edge.
+    const crop = smooth((elapsed - 450) / 420);
+    windowAt(railBox!.left * crop, innerWidth + (railBox!.right - innerWidth) * crop);
     observeVisible(now);
     root.dataset.entranceProgress=String(clamp(elapsed/timing.total,0,1));
     root.dataset.entrancePose=JSON.stringify(flights.map(f=>({id:f.view.element.dataset.toolId,...f.pose})));
-    root.dataset.entranceSubphase=elapsed<timing.anticipation?'anticipation':elapsed<1750?'flying':elapsed<timing.settled?'settling':'reading';
+    root.dataset.entranceSubphase=elapsed<timing.anticipation?'anticipation':elapsed<timing.landing?'flying':elapsed<timing.settled?'settling':'reading';
     if(elapsed>=timing.settled) {
       root.dataset.entranceHoldPending='true';
       holdTimer=window.setTimeout(()=>{holdTimer=undefined;root.dataset.entranceHoldPending='false';if(document.hidden){cancel('page-hidden');return;}if(layoutKey()!==frozenLayout){cancel('layout-changed');return;}finish('completed');},Math.max(0,timing.total-elapsed));

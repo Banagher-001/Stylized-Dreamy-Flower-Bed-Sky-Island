@@ -132,7 +132,10 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
   function viewWork(work: ExhibitionWork, trigger: HTMLElement, play = false) {
     const video = play && work.video?.kind === 'file' ? work.video : undefined;
     const image = imageMedia(work);
-    openMedia(video ? { ...image, kind: 'video', src: video.src } : image, trigger);
+    openMedia(video ? {
+      ...image, kind: 'video', src: video.src, episodes: video.episodes,
+      landscape: work.image.width > work.image.height,
+    } : image, trigger);
   }
   panel.addEventListener('click', (event) => {
     const target = event.target instanceof Element ? event.target.closest<HTMLButtonElement>('button[data-work],button[data-play-film]') : null;

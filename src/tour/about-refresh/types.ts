@@ -105,6 +105,7 @@ export interface AboutViewOptions {
 }
 
 export interface CardEntranceContext {
+  readonly projectOrb?: () => { x: number; y: number } | undefined;
   readonly active: boolean;
   readonly enabled: boolean;
   readonly revealed: boolean;

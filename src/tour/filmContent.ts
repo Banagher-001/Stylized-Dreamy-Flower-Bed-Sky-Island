@@ -5,13 +5,18 @@ import contractPoster from '../assets/films/contract-transformation.webp';
 import contractPreview from '../assets/films/contract-preview.mp4';
 import { portfolioSlices } from './portfolioSlices';
 
+export interface FilmEpisode {
+  label: string;
+  src: string;
+}
+
 export interface ExhibitionWork {
   id: string;
   title: string;
   summary: string;
   provenance: 'design-sample' | 'real';
   image: { src: string; width: number; height: number; alt: string };
-  video?: { kind: 'file' | 'external'; src: string; mime?: string };
+  video?: { kind: 'file' | 'external'; src: string; mime?: string; episodes?: readonly FilmEpisode[] };
   responsibilities?: string[];
 }
 export const sampleLabel = '网页设计样片 / 非个人实际项目';
@@ -42,7 +47,24 @@ export const filmSliceWorks: readonly [FilmSliceItem, ...FilmSliceItem[]] = [
   { work: filmWorks[0]!, framedViews: true },
 ];
 
-// Only complete works belong in the gallery. A short preview is never a separate entry.
+// Preserve the supplied episode numbers, including gaps and unnumbered extras.
+function series(id: string, title: string, width: number, height: number, alt: string,
+  entries: readonly [number, ...(number | 'mv' | 'transcode')[]]): FilmSliceItem {
+  const base = `./series/${id}/`;
+  const episodes = entries.map(entry => ({
+    label: typeof entry === 'number' ? `第 ${entry} 集` : entry === 'mv' ? 'MV' : '未编号片段',
+    src: `${base}${entry}.mp4`,
+  }));
+  return {
+    work: {
+      id, title, summary: '', provenance: 'real',
+      image: { src: base + 'poster.webp', width, height, alt },
+      video: { kind: 'file', src: episodes[0]!.src, mime: 'video/mp4', episodes },
+    },
+    previewSrc: base + 'preview.mp4',
+  };
+}
+
 export const videoWorks: readonly FilmSliceItem[] = [{
   work: {
     id: 'contract-transformation', title: '契约变身', summary: '', provenance: 'real',
@@ -51,7 +73,12 @@ export const videoWorks: readonly FilmSliceItem[] = [{
   },
   previewSrc: contractPreview,
   durationSeconds: 58,
-}];
+},
+  series('bl', 'BL 剧集', 720, 1280, '吊灯下，红发和蓝发的两位主角在舞会上相遇',
+    [17, 18, 20, 21, 31, 38, 41, 42, 43, 52, 53, 61, 63, 'mv', 'transcode']),
+  series('poseidon', '波塞冬', 1280, 720, '竞技场中，冰蓝色水流环绕着蓝发青年',
+    [24, 25, 26, 27, 28, 29, 'transcode']),
+];
 
 export const filmAvailability = {
   presentation: 'design-sample',

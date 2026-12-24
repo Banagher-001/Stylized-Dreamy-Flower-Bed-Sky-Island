@@ -1,3 +1,5 @@
+import type { FilmEpisode } from './filmContent';
+
 export interface ViewerMedia {
   kind: 'image' | 'video';
   src: string;
@@ -6,6 +8,8 @@ export interface ViewerMedia {
   statusLabel: string;
   alt?: string;
   poster?: string;
+  landscape?: boolean;
+  episodes?: readonly FilmEpisode[];
 }
 
 export type ViewerImage = ViewerMedia & { kind: 'image' };
@@ -37,6 +41,11 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
       <div class="film-dialog-viewport" id="film-media-frame"></div>
       <footer class="film-dialog-footer">
         <p id="film-media-description"></p>
+        <div class="film-episodes" role="group" aria-label="剧集播放" hidden>
+          <button type="button" data-episode-prev aria-label="播放上一条">上一条</button>
+          <label>选集<select aria-label="选集"></select></label>
+          <button type="button" data-episode-next aria-label="播放下一条">下一条</button>
+        </div>
         <div class="film-dialog-actions" role="group" aria-label="查看图片" hidden>
           <button type="button" data-media-step="previous">上一张</button>
           <button type="button" class="film-dialog-zoom" aria-controls="film-media-frame">查看细节</button>
@@ -62,6 +71,10 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
   const previous = actions.querySelector<HTMLButtonElement>('[data-media-step="previous"]')!;
   const next = actions.querySelector<HTMLButtonElement>('[data-media-step="next"]')!;
   const zoom = actions.querySelector<HTMLButtonElement>('.film-dialog-zoom')!;
+  const episodes = dialog.querySelector<HTMLElement>('.film-episodes')!;
+  const picker = episodes.querySelector('select')!;
+  const priorClip = episodes.querySelector<HTMLButtonElement>('[data-episode-prev]')!;
+  const nextClip = episodes.querySelector<HTMLButtonElement>('[data-episode-next]')!;
   const listeners = new AbortController();
   let loadListeners: AbortController | undefined;
   let media: ViewerMedia | undefined;
@@ -113,7 +126,7 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
   function state(value: 'loading' | 'ready' | 'error' | 'slow', message: string) {
     dialog.dataset.state = value;status.textContent = message;
     retryButton.hidden = value !== 'error' && value !== 'slow';
-    feedback.classList.toggle('sr-only', !!gallery && value === 'ready');
+    feedback.classList.toggle('sr-only', (!!gallery || !!media?.episodes) && value === 'ready');
     zoom.disabled = value !== 'ready';
   }
   function load(requestPlay: boolean) {
@@ -142,13 +155,22 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
     } else {
       video = document.createElement('video');
       video.controls = true;video.playsInline = true;video.preload = 'metadata';
-      video.setAttribute('aria-label', item.title);
+      const episode = item.episodes?.[picker.selectedIndex];
+      video.setAttribute('aria-label', episode ? item.title + ' · ' + episode.label : item.title);
       if (item.poster) video.poster = item.poster;
       video.addEventListener('loadedmetadata', ready, options);video.addEventListener('error', failed, options);
-      viewport.append(video);video.src = item.src;
+      viewport.append(video);video.src = episode?.src ?? item.src;
       if (requestPlay) void video.play().catch(() => { if (token === generation && dialog.open && dialog.dataset.state !== 'error') status.textContent = '请使用影片控件开始播放。'; });
     }
     timer = window.setTimeout(() => { if (token === generation && dialog.open && dialog.dataset.state === 'loading') state('slow', '载入较慢，可重试或关闭返回。'); }, 12000);
+  }
+  function playEpisode(index: number) {
+    const list = media?.episodes;
+    if (!list?.[index]) return;
+    picker.selectedIndex = index;
+    priorClip.disabled = index === 0;
+    nextClip.disabled = index === list.length - 1;
+    load(true);
   }
   function show(item: ViewerMedia) {
     media = item;
@@ -157,6 +179,12 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
     description.textContent = item.description;
     label.textContent = item.statusLabel;
     dialog.dataset.kind = item.kind;
+    dialog.toggleAttribute('data-landscape', !!item.landscape);
+    episodes.hidden = !item.episodes?.length;
+    picker.replaceChildren();
+    if (item.episodes?.length) {
+      picker.append(...item.episodes.map((clip, index) => new Option(clip.label, String(index))));
+    }
     closeButton.setAttribute('aria-label', item.kind === 'video' ? '关闭放映' : '关闭画面');
     if (gallery && gallery.images.length > 1) {
       const format = (value: number) => String(value).padStart(2, '0');
@@ -165,7 +193,8 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
       previous.setAttribute('aria-disabled', String(gallery.index === 0));
       next.setAttribute('aria-disabled', String(gallery.index === gallery.images.length - 1));
     }
-    load(item.kind === 'video');
+    if (item.episodes?.length) playEpisode(0);
+    else load(item.kind === 'video');
   }
   function step(direction: -1 | 1) {
     if (!gallery) return;
@@ -188,6 +217,9 @@ export function createMediaViewer(root: HTMLElement, lifecycle: { open(): void; 
     });
   }
   const options = { signal: listeners.signal };
+  picker.addEventListener('change', () => playEpisode(picker.selectedIndex), options);
+  priorClip.addEventListener('click', () => playEpisode(picker.selectedIndex - 1), options);
+  nextClip.addEventListener('click', () => playEpisode(picker.selectedIndex + 1), options);
   closeButton.addEventListener('click', () => { video?.pause();dialog.close(); }, options);
   dialog.addEventListener('cancel', () => video?.pause(), options);
   dialog.addEventListener('close', finish, options);

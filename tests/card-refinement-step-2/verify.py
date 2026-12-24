@@ -28,11 +28,20 @@ def complete(page):
     assert all(s['cardCount']==22 and len(set(s['instances']))==22 for s in rows)
     identities=set(live[0]['instances']);assert all(set(s['instances'])==identities for s in live)
     data=r.state(page)['tools'];assert data['entrancePlays']=='1' and data['entranceAttempts']=='1' and data['entranceProgress']=='1'
-    assert 2300<=float(data['entranceObservedDuration'])<=2800,data
+    assert 1750<=float(data['entranceObservedDuration'])<=2250,data
     assert float(data['entranceHandoffError'])<=1.5,data
     assert data['entranceFramePending']=='false' and data['entranceHoldPending']=='false'
     reading=[s for s in live if s['data'].get('entranceSubphase')=='reading'];assert reading and all(s['data']['entranceFramePending']=='false' for s in reading)
-    assert any(json.loads(s['data']['entranceWindow'])['right']-json.loads(s['data']['entranceWindow'])['left']>s['rail']['width']+400 for s in live)
+    # The new stack expands symmetrically before resolving into four readable slots.
+    def centers(frame):
+        return [f['front']['x']+f['front']['width']/2 for f in frame['faces']]
+    assert min(max(centers(s))-min(centers(s)) for s in live)<65
+    fan = [s for s in live if .30 < float(s['data']['entranceProgress']) < .45]
+    assert any(centers(s)==sorted(centers(s)) and
+               260 < centers(s)[-1]-centers(s)[0] < 530 and
+               s['faces'][0]['front']['bottom'] > s['faces'][1]['front']['bottom']+15 for s in fan)
+    for f in reading[-1]['faces']:
+        assert reading[-1]['rail']['left'] <= f['front']['left'] < f['front']['right'] <= reading[-1]['rail']['right']
     travel=[]
     for identifier in ['midjourney','comfyui','kling','blender']:
         visible=[];backs=[]
@@ -44,9 +53,8 @@ def complete(page):
                 if abs(f['yaw'])>90:backs.append(s['at'])
         assert len(visible)>=3,(identifier,len(visible))
         span=max(x[1] for x in visible)-min(x[1] for x in visible)
-        assert span>=140,(identifier,span)
         travel.append({'id':identifier,'visibleSamples':len(visible),'visibleWallMs':visible[-1][0]-visible[0][0],'visibleHorizontalSpan':span,'backVisibleSamples':len(backs)})
-    assert any(x['backVisibleSamples'] for x in travel)
+    assert not any(x['backVisibleSamples'] for x in travel)
     r.checkpoint(page,'resting')
     r.go(page,'B1');r.go(page,'A3');page.wait_for_timeout(400)
     assert r.state(page)['tools']['entranceAttempts']=='1'

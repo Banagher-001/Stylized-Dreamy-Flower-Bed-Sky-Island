@@ -1,8 +1,49 @@
 /* The visual flight window is wider than the unchanged input region. */
 .about-refresh .ar-card-foreground[data-flight-window="true"] { inset: auto; overflow: hidden; pointer-events: none; }
-.about-refresh .ar-flight-stage { position: absolute; inset: 0; perspective: 1100px; perspective-origin: 50% 50%; transform-style: preserve-3d; pointer-events: none; }
-.about-refresh .ar-flight-stage > .ar-stone-card { position: absolute; margin: 0; perspective: none; transform-style: preserve-3d; pointer-events: none; }
-.about-refresh .ar-tools-browser[data-entrance="preparing"] .ar-tool-slot[data-entry-card="true"] > .ar-stone-card { visibility: hidden; }
+.about-refresh .ar-flight-stage { position: absolute; inset: 0; pointer-events: none; }
+.about-refresh .ar-flight-stage > .ar-tool-card.ar-stone-card { position: absolute; margin: 0; perspective: none; pointer-events: none; }
 .about-refresh .ar-tools-browser[data-entrance="playing"] .ar-tool-rail { scroll-snap-type: none; }
-.about-refresh .ar-entry-sigil { position: absolute; width: 48px; height: 48px; margin: -24px; display: grid; place-items: center; color: #dcecc0; font: 38px/1 Georgia,serif; text-shadow: 0 0 12px #edf5c9; opacity: var(--ar-sigil-opacity,0); pointer-events: none; }
-.about-refresh .ar-flight-stage .ar-card-front::after { content: ""; position: absolute; inset: 1px; border: 2px solid #c3dfad; box-shadow: inset 0 0 10px #dcecc066; clip-path: polygon(0 6px,6px 0,calc(100% - 6px) 0,100% 6px,100% calc(100% - 6px),calc(100% - 6px) 100%,6px 100%,0 calc(100% - 6px)); opacity: var(--ar-entry-glow,0); pointer-events: none; }
+.about-refresh .ar-tools-browser[data-entrance="preparing"] .ar-tool-slot[data-entry-card="true"] > .ar-stone-card { visibility: hidden; }
+/* Project each card around its own center to keep the lift anchored to the orb. */
+.about-refresh .ar-flight-stage .ar-stone-card .ar-card-position {
+  transform: translate(var(--ar-card-x), var(--ar-card-y)) perspective(1100px) translateZ(var(--ar-card-z));
+}
+.about-refresh .ar-flight-stage .ar-card-front::after {
+  content: ""; position: absolute; inset: 1px; pointer-events: none;
+  border: 2px solid #ffe3a1; box-shadow: inset 0 0 14px #fff4bbaa;
+  clip-path: inherit; opacity: var(--ar-entry-glow,0);
+  background: linear-gradient(112deg,transparent 36%,#fff9d794 48%,transparent 60%) 0 0 / 290% 100%;
+  animation: ar-fan-glint 600ms var(--ar-glint-delay) ease-in-out both;
+}
+@keyframes ar-fan-glint { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+.about-refresh .ar-orb-pulse {
+  position: absolute; width: 200px; height: 200px; margin: -100px;
+  background: radial-gradient(circle,#fffee2 2%,#d4ffffbd 29%,transparent 69%) center no-repeat;
+  animation: ar-orb-light 720ms ease-out both;
+}
+.about-refresh .ar-orb-pulse::before, .about-refresh .ar-orb-pulse::after {
+  content: ""; position: absolute; inset: 31% 4%; border-radius: 50%;
+  border: 3px solid #fffbe4; box-shadow: 0 0 10px #c4ffff, inset 0 0 8px #ccffff;
+  animation: ar-orb-ring 650ms ease-out both;
+}
+.about-refresh .ar-orb-pulse::after { animation-delay: 135ms; }
+.about-refresh .ar-orb-spark {
+  position: absolute; left: 50%; top: 50%; width: 6px; height: 6px;
+  background: #fff9cb; box-shadow: 0 0 7px #fff4a4;
+  animation: ar-orb-spark 920ms ease-out both;
+}
+@keyframes ar-orb-light {
+  0%,100% { background-size: 0 0; }
+  24% { background-size: 100% 100%; }
+}
+@keyframes ar-orb-ring {
+  from { transform: scale(.3); opacity: 0; }
+  22% { opacity: 1; }
+  to { transform: scale(1.8); opacity: 0; }
+}
+@keyframes ar-orb-spark {
+  from { transform: scale(0); opacity: 0; }
+  26% { opacity: 1; }
+  to { transform: translate(var(--dx),var(--dy)) rotate(135deg) scale(.45); opacity: 0; }
+}
