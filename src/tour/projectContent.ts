@@ -1,5 +1,5 @@
-import lawsonCover from '../assets/lawson-cover.png';
-import bottleOceanCover from '../assets/bottle-ocean-cover.png';
+import lawsonCover from '../assets/lawson-cover.webp';
+import bottleOceanCover from '../assets/bottle-ocean-cover.webp';
 import { courtyardProject } from './experimentContent';
 
 export const projectOrder = ['lawson', 'bottle-ocean', 'courtyard'] as const;

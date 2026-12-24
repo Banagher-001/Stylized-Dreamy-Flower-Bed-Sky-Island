@@ -6,7 +6,7 @@
   --inkfont: "Noto Serif CJK SC", "Songti SC", SimSun, serif;
   --journal-sans: "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif;
   --grain: url("../assets/journal/paper.svg");
-  --wild: url("../assets/journal/cosmos.webp");
+  --wild: url("../assets/journal/cosmos-small.webp");
   --petal: url("../assets/journal/blossom.svg");
   --wash: var(--grain), linear-gradient(120deg, #fffdf2fc, #fffaeaf5 72%, #f6ebd3ed);
   --frame: 0 8px 32px #182d2018, 0 2px 4px #33311c12, inset 0 0 0 4px #fff9e7a3, inset 0 0 0 5px #b1835038;
@@ -217,7 +217,7 @@ nav.tour-stops button[aria-current]::after {
   .tour-guide-note { right: auto; left: 50%; transform: translateX(-50%); max-width: min(240px, 70vw); white-space: normal; }
   .tour-actions .mode-controls button, .tour-actions .motion-control { padding-inline: 8px; font-size: .8125rem; }
   .tour-stable-reading .tour-actions { justify-content: center; }
-  .tour-stable-reading nav.tour-stops button { flex-basis: 4rem; }
+  .tour-stable-reading nav.tour-stops button { flex-basis: 4rem; padding-inline: 2px; font-size: .8125rem; }
   .tour-flow-intro h1 { font-size: clamp(1.65rem, 8vw, 2rem); }
   .tour-stable-reading :is(.tour-flow-intro, .tour-flow-water) { background: var(--wild) right -8px bottom -26px/76px auto no-repeat, var(--wash); }
   .tour-stable-reading .about-pillar-reader[data-reading-layout="flow"] .ar-screen { padding: 12px; }

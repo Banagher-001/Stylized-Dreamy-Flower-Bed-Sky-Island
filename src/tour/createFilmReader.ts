@@ -81,6 +81,13 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
       img.src = work.image.src;
     }
   }
+  const nearby = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting || !flow.active) continue;
+      sourceImages(entry.target as HTMLElement);
+      nearby.unobserve(entry.target);
+    }
+  }, { rootMargin: '600px 0px' });
   function measure() {
     if (flow.active) return;
     bounds = host.getBoundingClientRect();header = app.querySelector<HTMLElement>('.tour-header')!.getBoundingClientRect();heading = app.querySelector<HTMLElement>('.tour-heading')!.getBoundingClientRect();nav = app.querySelector<HTMLElement>('.tour-stops')!.getBoundingClientRect();
@@ -154,9 +161,11 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
     setFlow(enabled: boolean, measuring = false) {
       flow.set(enabled);lastSignature = '';dirty = true;
       if (!measuring) { gallery.setFlow(enabled);videos?.setFlow(enabled); }
-      if (enabled) {
-        for (const article of articles) sourceImages(article);
-      } else measure();
+      nearby.disconnect();
+      if (enabled && !measuring) {
+        for (const article of articles) nearby.observe(article);
+      }
+      if (!enabled) measure();
     },
     setCovered(value: boolean) { gallery.setCovered(value);videos?.setCovered(value); },
     get videosReady() { return videos?.ready ?? true; },
@@ -205,6 +214,6 @@ export function createFilmReader(app: HTMLElement, host: HTMLElement, anchorFor:
       return state;
     },
     get element() { return panel; },
-    dispose() { disposed = true;if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);gallery.dispose();videos?.dispose();listeners.abort();observer.disconnect();panel.remove();connector.remove(); },
+    dispose() { disposed = true;nearby.disconnect();if (layoutFrame !== undefined) cancelAnimationFrame(layoutFrame);gallery.dispose();videos?.dispose();listeners.abort();observer.disconnect();panel.remove();connector.remove(); },
   };
 }
